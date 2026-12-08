@@ -277,6 +277,30 @@ struct OraTests {
         #expect(defaults.cookiesPolicy == .allowAll)
     }
 
+    @Test func spacePrivacySettingsDefaultToAdBlockingOnWithRecommendedLists() {
+        let defaults = SpacePrivacySettings()
+
+        #expect(defaults.adBlocking)
+        #expect(defaults.adBlock.enabledBuiltinListIDs == FilterListCatalogService.defaultBuiltinSelectionIDs)
+    }
+
+    @Test func storedAdBlockChoiceSurvivesTheOnByDefaultChange() throws {
+        let decoder = JSONDecoder()
+        let legacyOff = try decoder.decode(
+            SpacePrivacySettings.self,
+            from: Data(#"{"adBlocking": false}"#.utf8)
+        )
+        let nestedOff = try decoder.decode(
+            SpacePrivacySettings.self,
+            from: JSONEncoder().encode(SpacePrivacySettings(adBlocking: false))
+        )
+        let neverSet = try decoder.decode(SpacePrivacySettings.self, from: Data("{}".utf8))
+
+        #expect(!legacyOff.adBlocking)
+        #expect(!nestedOff.adBlocking)
+        #expect(neverSet.adBlocking)
+    }
+
     @Test func fingerprintingEnabledSpacesGenerateProtectionScripts() {
         let disabledScripts = BrowserPrivacyService.privacyScripts(
             for: SpacePrivacySettings(blockFingerprinting: false)
