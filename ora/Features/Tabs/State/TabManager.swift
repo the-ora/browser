@@ -63,7 +63,10 @@ class TabManager: ObservableObject {
             recentIDs: candidates.map(\.id),
             limit: SettingsStore.shared.maxRecentTabs
         )
-        let tabsByID = Dictionary((candidates + [activeTab]).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let tabsByID = Dictionary(
+            (candidates + [activeTab]).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
         return ids.compactMap { tabsByID[$0] }
     }
 
