@@ -53,11 +53,28 @@ struct ContainerView: View {
                 .padding(.horizontal)
             }
 
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 16) {
-                    if !privacyMode.isPrivate {
-                        PinnedTabsList(
-                            tabs: pinnedTabs,
+            // The tab list fills the sidebar, so its empty space under the
+            // tabs also zooms the window on a double click.
+            GeometryReader { scrollArea in
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if !privacyMode.isPrivate {
+                            PinnedTabsList(
+                                tabs: pinnedTabs,
+                                draggedItem: $draggedItem,
+                                onDrag: dragTab,
+                                onSelect: selectTab,
+                                onPinToggle: togglePin,
+                                onFavoriteToggle: toggleFavorite,
+                                onClose: removeTab,
+                                onDuplicate: duplicateTab,
+                                onMoveToContainer: moveTab,
+                                containers: containers
+                            )
+                            Divider()
+                        }
+                        NormalTabsList(
+                            tabs: normalTabs,
                             draggedItem: $draggedItem,
                             onDrag: dragTab,
                             onSelect: selectTab,
@@ -66,22 +83,11 @@ struct ContainerView: View {
                             onClose: removeTab,
                             onDuplicate: duplicateTab,
                             onMoveToContainer: moveTab,
-                            containers: containers
+                            onAddNewTab: addNewTab
                         )
-                        Divider()
                     }
-                    NormalTabsList(
-                        tabs: normalTabs,
-                        draggedItem: $draggedItem,
-                        onDrag: dragTab,
-                        onSelect: selectTab,
-                        onPinToggle: togglePin,
-                        onFavoriteToggle: toggleFavorite,
-                        onClose: removeTab,
-                        onDuplicate: duplicateTab,
-                        onMoveToContainer: moveTab,
-                        onAddNewTab: addNewTab
-                    )
+                    .frame(minHeight: scrollArea.size.height, alignment: .top)
+                    .modifier(DoubleClickToZoomWindow())
                 }
             }
         }
