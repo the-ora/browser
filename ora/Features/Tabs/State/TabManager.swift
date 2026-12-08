@@ -356,7 +356,9 @@ class TabManager: ObservableObject {
                 .sorted(by: { $0.lastAccessedAt ?? Date.distantPast > $1.lastAccessedAt ?? Date.distantPast })
                 .first
             {
-                self.activateTab(nextTab)
+                // The closing tab is about to be torn down: don't move its
+                // video into Picture in Picture, or PiP is left empty.
+                self.activateTab(nextTab, previousTabIsClosing: true)
 
                 //            } else if let nextContainer = containers.first(where: { $0.id != tab.container.id }) {
                 //                self.activateContainer(nextContainer)
@@ -435,16 +437,25 @@ class TabManager: ObservableObject {
         try? modelContext.save()
     }
 
-    func togglePiP(_ currentTab: Tab?, _ oldTab: Tab?) {
-        if currentTab?.id != oldTab?.id, SettingsStore.shared.autoPiPEnabled {
-            currentTab?.evaluateJavaScript("window.__oraTriggerPiP(true)")
-            oldTab?.evaluateJavaScript("window.__oraTriggerPiP()")
+    func togglePiP(_ currentTab: Tab, _ oldTab: Tab?, oldTabIsClosing: Bool = false) {
+        let commands = AutoPictureInPicture.commands(
+            newTabID: currentTab.id,
+            previousTabID: oldTab?.id,
+            previousTabIsClosing: oldTabIsClosing,
+            isEnabled: SettingsStore.shared.autoPiPEnabled
+        )
+        for tab in [currentTab, oldTab].compactMap({ $0 }) {
+            switch commands[tab.id] {
+            case .exit: tab.evaluateJavaScript("window.__oraTriggerPiP(true)")
+            case .enter: tab.evaluateJavaScript("window.__oraTriggerPiP()")
+            case nil: break
+            }
         }
     }
 
-    func activateTab(_ tab: Tab) {
+    func activateTab(_ tab: Tab, previousTabIsClosing: Bool = false) {
         // Toggle Picture-in-Picture on tab switch
-        togglePiP(tab, activeTab)
+        togglePiP(tab, activeTab, oldTabIsClosing: previousTabIsClosing)
 
         // Activate the tab
         activeTab?.maybeIsActive = false
@@ -699,5 +710,33 @@ private extension TabManager {
         } catch {
             return []
         }
+    }
+}
+
+/// Decides what each tab's page is told about Picture in Picture when the
+/// active tab changes.
+enum AutoPictureInPicture {
+    enum Command: Equatable {
+        /// The tab is now in front: close its Picture in Picture.
+        case exit
+        /// The tab went to the background: float its playing video.
+        case enter
+    }
+
+    static func commands(
+        newTabID: UUID,
+        previousTabID: UUID?,
+        previousTabIsClosing: Bool,
+        isEnabled: Bool
+    ) -> [UUID: Command] {
+        guard isEnabled, newTabID != previousTabID else { return [:] }
+
+        var commands: [UUID: Command] = [newTabID: .exit]
+        // A tab that is being closed is torn down right after this, which
+        // would leave an empty, black Picture in Picture window.
+        if let previousTabID, !previousTabIsClosing {
+            commands[previousTabID] = .enter
+        }
+        return commands
     }
 }
