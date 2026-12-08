@@ -27,8 +27,18 @@ struct BrowserWebContentView: View {
             }
 
             ZStack {
-                webContent
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Recently used tabs stay attached under the active one
+                // (hidden, not clickable), so switching back to them shows
+                // the page as it was instead of re-rendering it.
+                ForEach(layerTabs, id: \.id) { layerTab in
+                    let isActive = layerTab.id == tab.id
+                    BrowserTabLayer(tab: layerTab, isActive: isActive)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .opacity(isActive ? 1 : 0)
+                        .allowsHitTesting(isActive)
+                        .accessibilityHidden(!isActive)
+                        .zIndex(isActive ? 1 : 0)
+                }
 
                 if appState.isURLBarEditing {
                     Color.black.opacity(0.15)
@@ -40,14 +50,27 @@ struct BrowserWebContentView: View {
                             }
                         }
                         .transition(.opacity)
+                        .zIndex(2)
                 }
             }
         }
         .animation(.easeOut(duration: 0.2), value: appState.isURLBarEditing)
     }
 
-    @ViewBuilder
-    private var webContent: some View {
+    private var layerTabs: [Tab] {
+        let warmTabs = tabManager.warmTabs
+        return warmTabs.contains { $0.id == tab.id } ? warmTabs : [tab]
+    }
+}
+
+/// One tab's page, with its overlays, in the stack of `BrowserWebContentView`.
+struct BrowserTabLayer: View {
+    @Environment(\.theme) var theme
+    @EnvironmentObject private var appState: AppState
+    let tab: Tab
+    let isActive: Bool
+
+    var body: some View {
         if tab.isWebViewReady {
             if tab.hasNavigationError, let error = tab.navigationError {
                 StatusPageView(
@@ -65,7 +88,7 @@ struct BrowserWebContentView: View {
                 )
                 .id(tab.id)
             } else if let page = tab.browserPage {
-                BrowserPageView(page: page).id(tab.id)
+                BrowserPageView(page: page, isActive: isActive).id(tab.id)
                     .overlay(alignment: .topLeading) {
                         if let triggerState = tab.passwordTriggerOverlayState {
                             PasswordAutofillTriggerView(overlay: triggerState, tab: tab)
@@ -88,6 +111,7 @@ struct BrowserWebContentView: View {
                             LinkPreview(text: hovered)
                         }
                     }
+                    .animation(.easeOut(duration: 0.12), value: tab.hoveredLinkURL)
             } else {
                 ZStack {
                     Rectangle().fill(theme.background)

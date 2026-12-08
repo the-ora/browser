@@ -52,6 +52,24 @@ class TabManager: ObservableObject {
         )
     }
 
+    /// Tabs whose pages stay attached to the window, stacked under the active
+    /// one, so switching between them doesn't re-render the page. Bounded by
+    /// the "Max recent tabs" setting.
+    var warmTabs: [Tab] {
+        guard let activeTab else { return [] }
+        let candidates = recentTabs.filter { $0.isWebViewReady && $0.browserPage != nil }
+        let ids = WarmTabs.select(
+            activeID: activeTab.id,
+            recentIDs: candidates.map(\.id),
+            limit: SettingsStore.shared.maxRecentTabs
+        )
+        let tabsByID = Dictionary(
+            (candidates + [activeTab]).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return ids.compactMap { tabsByID[$0] }
+    }
+
     /// Note: Could be made injectable via init parameter if preferred
     let tabSearchingService: TabSearchingProviding
 
@@ -222,7 +240,7 @@ class TabManager: ObservableObject {
         // Set the most recently accessed tab in the container
         if let lastAccessedTab = container.tabs
             .sorted(by: { $0.lastAccessedAt ?? Date() > $1.lastAccessedAt ?? Date() }).first,
-            lastAccessedTab.isWebViewReady
+           lastAccessedTab.isWebViewReady
         {
             activeTab?.maybeIsActive = false
             activeTab = lastAccessedTab
@@ -299,55 +317,48 @@ class TabManager: ObservableObject {
         isPrivate: Bool,
         loadSilently: Bool = false
     ) -> Tab? {
-        if let container = activeContainer {
-            if let host = url.host {
-                let faviconURL = FaviconService.shared.faviconURL(for: host)
+        if let container = activeContainer, let host = url.host {
+            let faviconURL = FaviconService.shared.faviconURL(for: host)
 
-                let cleanHost = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+            let cleanHost = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
 
-                let newTab = Tab(
-                    url: url,
-                    title: cleanHost,
-                    favicon: faviconURL,
-                    container: container,
-                    type: .normal,
-                    isPlayingMedia: false,
-                    order: container.tabs.count + 1,
+            let newTab = Tab(
+                url: url,
+                title: cleanHost,
+                favicon: faviconURL,
+                container: container,
+                type: .normal,
+                isPlayingMedia: false,
+                order: container.tabs.count + 1,
+                historyManager: historyManager,
+                downloadManager: downloadManager,
+                tabManager: self,
+                isPrivate: isPrivate
+            )
+            modelContext.insert(newTab)
+            container.tabs.append(newTab)
+
+            if focusAfterOpening {
+                activateTab(newTab)
+            }
+            if focusAfterOpening || loadSilently {
+                // Initialize the WebView for the new active tab
+                newTab.restoreTransientState(
                     historyManager: historyManager,
-                    downloadManager: downloadManager,
+                    downloadManager: downloadManager ?? DownloadManager(
+                        modelContainer: modelContainer,
+                        modelContext: modelContext
+                    ),
                     tabManager: self,
                     isPrivate: isPrivate
                 )
-                modelContext.insert(newTab)
-                container.tabs.append(newTab)
-
-                if focusAfterOpening {
-                    activateTab(newTab)
-                }
-                if focusAfterOpening || loadSilently {
-                    // Initialize the WebView for the new active tab
-                    newTab.restoreTransientState(
-                        historyManager: historyManager,
-                        downloadManager: downloadManager ?? DownloadManager(
-                            modelContainer: modelContainer,
-                            modelContext: modelContext
-                        ),
-                        tabManager: self,
-                        isPrivate: isPrivate
-                    )
-                }
-
-                container.lastAccessedAt = Date()
-                try? modelContext.save()
-                return newTab
             }
+
+            container.lastAccessedAt = Date()
+            try? modelContext.save()
+            return newTab
         }
         return nil
-    }
-
-    func reorderTabs(from: Tab, toTab: Tab) {
-        from.container.reorderTabs(from: from, to: toTab)
-        try? modelContext.save()
     }
 
     func switchSections(from: Tab, toTab: Tab) {
@@ -363,7 +374,9 @@ class TabManager: ObservableObject {
                 .sorted(by: { $0.lastAccessedAt ?? Date.distantPast > $1.lastAccessedAt ?? Date.distantPast })
                 .first
             {
-                self.activateTab(nextTab)
+                // The closing tab is about to be torn down: don't move its
+                // video into Picture in Picture, or PiP is left empty.
+                self.activateTab(nextTab, previousTabIsClosing: true)
 
                 //            } else if let nextContainer = containers.first(where: { $0.id != tab.container.id }) {
                 //                self.activateContainer(nextContainer)
@@ -442,16 +455,25 @@ class TabManager: ObservableObject {
         try? modelContext.save()
     }
 
-    func togglePiP(_ currentTab: Tab?, _ oldTab: Tab?) {
-        if currentTab?.id != oldTab?.id, SettingsStore.shared.autoPiPEnabled {
-            currentTab?.evaluateJavaScript("window.__oraTriggerPiP(true)")
-            oldTab?.evaluateJavaScript("window.__oraTriggerPiP()")
+    func togglePiP(_ currentTab: Tab, _ oldTab: Tab?, oldTabIsClosing: Bool = false) {
+        let commands = AutoPictureInPicture.commands(
+            newTabID: currentTab.id,
+            previousTabID: oldTab?.id,
+            previousTabIsClosing: oldTabIsClosing,
+            isEnabled: SettingsStore.shared.autoPiPEnabled
+        )
+        for tab in [currentTab, oldTab].compactMap({ $0 }) {
+            switch commands[tab.id] {
+            case .exit: tab.evaluateJavaScript("window.__oraTriggerPiP(true)")
+            case .enter: tab.evaluateJavaScript("window.__oraTriggerPiP()")
+            case nil: break
+            }
         }
     }
 
-    func activateTab(_ tab: Tab) {
+    func activateTab(_ tab: Tab, previousTabIsClosing: Bool = false) {
         // Toggle Picture-in-Picture on tab switch
-        togglePiP(tab, activeTab)
+        togglePiP(tab, activeTab, oldTabIsClosing: previousTabIsClosing)
 
         // Activate the tab
         activeTab?.maybeIsActive = false
@@ -608,8 +630,7 @@ class TabManager: ObservableObject {
 
     func duplicateTab(_ tab: Tab) {
         // Create a new tab using the existing openTab method
-        guard let historyManager = tab.historyManager else { return }
-        guard let newTab = openTab(
+        guard let historyManager = tab.historyManager, let newTab = openTab(
             url: tab.url,
             historyManager: historyManager,
             downloadManager: tab.downloadManager,
@@ -617,7 +638,10 @@ class TabManager: ObservableObject {
             isPrivate: tab.isPrivate,
             loadSilently: true
         ) else { return }
-        self.reorderTabs(from: tab, toTab: newTab)
+        // Right after the original, in the same section (a new tab's order
+        // says nothing about its place: it may be below the original's).
+        tab.container.placeTab(newTab, after: tab)
+        try? modelContext.save()
     }
 
     func refreshPrivacySettings(for containerId: UUID) {
@@ -704,5 +728,33 @@ private extension TabManager {
         } catch {
             return []
         }
+    }
+}
+
+/// Decides what each tab's page is told about Picture in Picture when the
+/// active tab changes.
+enum AutoPictureInPicture {
+    enum Command: Equatable {
+        /// The tab is now in front: close its Picture in Picture.
+        case exit
+        /// The tab went to the background: float its playing video.
+        case enter
+    }
+
+    static func commands(
+        newTabID: UUID,
+        previousTabID: UUID?,
+        previousTabIsClosing: Bool,
+        isEnabled: Bool
+    ) -> [UUID: Command] {
+        guard isEnabled, newTabID != previousTabID else { return [:] }
+
+        var commands: [UUID: Command] = [newTabID: .exit]
+        // A tab that is being closed is torn down right after this, which
+        // would leave an empty, black Picture in Picture window.
+        if let previousTabID, !previousTabIsClosing {
+            commands[previousTabID] = .enter
+        }
+        return commands
     }
 }

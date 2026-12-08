@@ -245,6 +245,9 @@ class Tab: ObservableObject, Identifiable {
         }
 
         let js = """
+        if (document.pictureInPictureElement) {
+            document.exitPictureInPicture().catch(() => {});
+        }
         document.querySelectorAll('video, audio').forEach(el => {
             try {
                 el.pause();
