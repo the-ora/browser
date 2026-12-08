@@ -268,7 +268,7 @@ class SettingsStore: ObservableObject {
         autoUpdateEnabled = defaults.bool(forKey: autoUpdateKey)
         blockThirdPartyTrackers = defaults.bool(forKey: trackingThirdPartyKey)
         blockFingerprinting = defaults.object(forKey: fingerprintingKey) as? Bool ?? true
-        adBlocking = defaults.bool(forKey: adBlockingKey)
+        adBlocking = defaults.object(forKey: adBlockingKey) as? Bool ?? true
         if let raw = defaults.string(forKey: cookiesPolicyKey),
            let policy = CookiesPolicy(rawValue: raw)
         {
