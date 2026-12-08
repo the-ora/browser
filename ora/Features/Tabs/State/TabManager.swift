@@ -52,6 +52,24 @@ class TabManager: ObservableObject {
         )
     }
 
+    /// Tabs whose pages stay attached to the window, stacked under the active
+    /// one, so switching between them doesn't re-render the page. Bounded by
+    /// the "Max recent tabs" setting.
+    var warmTabs: [Tab] {
+        guard let activeTab else { return [] }
+        let candidates = recentTabs.filter { $0.isWebViewReady && $0.browserPage != nil }
+        let ids = WarmTabs.select(
+            activeID: activeTab.id,
+            recentIDs: candidates.map(\.id),
+            limit: SettingsStore.shared.maxRecentTabs
+        )
+        let tabsByID = Dictionary(
+            (candidates + [activeTab]).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return ids.compactMap { tabsByID[$0] }
+    }
+
     /// Note: Could be made injectable via init parameter if preferred
     let tabSearchingService: TabSearchingProviding
 
