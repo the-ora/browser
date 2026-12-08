@@ -4,6 +4,9 @@ import SwiftUI
 final class BrowserPageHostView: NSView {
     private(set) weak var hostedContentView: NSView?
 
+    /// False while the page is stacked, hidden, under the active tab's page.
+    var isFrontPage = true
+
     /// Called when Escape reaches the host without being handled by the page.
     var cancelOperationHandler: (() -> Void)?
 
@@ -82,6 +85,61 @@ final class BrowserPageHostView: NSView {
         cancelOperationHandler?()
     }
 
+    /// When a stacked page comes to the front, it takes keyboard focus if
+    /// another page had it (not if the URL bar or a panel has it).
+    func takeKeyboardFocusFromOtherPages() {
+        guard let window,
+              let contentView = hostedContentView,
+              let firstResponder = window.firstResponder as? NSView,
+              !firstResponder.isDescendant(of: self),
+              Self.enclosingHost(of: firstResponder) != nil
+        else {
+            return
+        }
+        window.makeFirstResponder(contentView)
+    }
+
+    /// A page sent to the back must not keep receiving keystrokes: if it still
+    /// has keyboard focus, focus moves to the page now in front, or to the
+    /// window if there is none.
+    func resignKeyboardFocusLater() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self,
+                  !self.isFrontPage,
+                  let window = self.window,
+                  let firstResponder = window.firstResponder as? NSView,
+                  firstResponder.isDescendant(of: self)
+            else {
+                return
+            }
+            let frontPage = window.contentView.flatMap { Self.frontPage(in: $0, excluding: self) }
+            window.makeFirstResponder(frontPage?.hostedContentView)
+        }
+    }
+
+    private static func frontPage(in view: NSView, excluding excluded: BrowserPageHostView) -> BrowserPageHostView? {
+        if let host = view as? BrowserPageHostView, host !== excluded, host.isFrontPage {
+            return host
+        }
+        for subview in view.subviews {
+            if let host = frontPage(in: subview, excluding: excluded) {
+                return host
+            }
+        }
+        return nil
+    }
+
+    private static func enclosingHost(of view: NSView) -> BrowserPageHostView? {
+        var current: NSView? = view
+        while let candidate = current {
+            if let host = candidate as? BrowserPageHostView {
+                return host
+            }
+            current = candidate.superview
+        }
+        return nil
+    }
+
     private func configure(contentView: NSView) {
         contentView.wantsLayer = true
         contentView.autoresizingMask = [.width, .height]
@@ -129,6 +187,8 @@ final class BrowserPageHostView: NSView {
 
 struct BrowserPageView: NSViewRepresentable {
     let page: BrowserPage
+    /// False for the recently used tabs kept attached under the active one.
+    var isActive: Bool = true
     @EnvironmentObject var tabManager: TabManager
     @EnvironmentObject var historyManager: HistoryManager
     @EnvironmentObject var privacyMode: PrivacyMode
@@ -144,7 +204,8 @@ struct BrowserPageView: NSViewRepresentable {
     func makeNSView(context: Context) -> BrowserPageHostView {
         let hostView = BrowserPageHostView(frame: .zero)
         let contentView = page.contentView
-        context.coordinator.update(page: page, contentView: contentView)
+        context.coordinator.update(page: page, contentView: contentView, isActive: isActive)
+        hostView.isFrontPage = isActive
         hostView.host(contentView: contentView)
         hostView.cancelOperationHandler = Self.cancelOperationHandler(for: page)
         return hostView
@@ -152,9 +213,17 @@ struct BrowserPageView: NSViewRepresentable {
 
     func updateNSView(_ nsView: BrowserPageHostView, context: Context) {
         let contentView = page.contentView
-        context.coordinator.update(page: page, contentView: contentView)
+        let wasActive = context.coordinator.isActive
+        context.coordinator.update(page: page, contentView: contentView, isActive: isActive)
+        nsView.isFrontPage = isActive
         nsView.host(contentView: contentView)
         nsView.cancelOperationHandler = Self.cancelOperationHandler(for: page)
+
+        if isActive, !wasActive {
+            nsView.takeKeyboardFocusFromOtherPages()
+        } else if !isActive {
+            nsView.resignKeyboardFocusLater()
+        }
     }
 
     /// Like Safari, Escape stops a page that is still loading, and leaves a
@@ -171,6 +240,7 @@ struct BrowserPageView: NSViewRepresentable {
         weak var historyManager: HistoryManager?
         weak var privacyMode: PrivacyMode?
         private weak var page: BrowserPage?
+        private(set) var isActive = true
         private var mouseEventMonitor: Any?
         private weak var contentView: NSView?
 
@@ -192,14 +262,18 @@ struct BrowserPageView: NSViewRepresentable {
             }
         }
 
-        func update(page: BrowserPage, contentView: NSView) {
+        func update(page: BrowserPage, contentView: NSView, isActive: Bool) {
             self.page = page
             self.contentView = contentView
+            self.isActive = isActive
         }
 
         private func startMouseEventMonitoring() {
             mouseEventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.otherMouseDown]) { [weak self] event in
+                // Every stacked page has a monitor and the same frame: only
+                // the visible one may handle the click.
                 guard let self,
+                      self.isActive,
                       let page = self.page,
                       let contentView = self.contentView,
                       self.isEventInContentView(event, contentView: contentView)
