@@ -3,11 +3,21 @@ import Foundation
 import SwiftData
 import SwiftUI
 
+@MainActor
 class AppDelegate: NSObject, NSApplicationDelegate {
+    /// When Ora finished launching; a link coming soon after waits for the
+    /// first window instead of opening another one.
+    private var launchDate: Date?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        launchDate = Date()
         // Disable automatic window tabbing for all NSWindow instances
         NSWindow.allowsAutomaticWindowTabbing = false
         AppearanceManager.shared.updateAppearance()
+        // A link that launched Ora may have come before any window existed.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            MainActor.assumeIsolated { self?.openWindowForWaitingLinksIfNeeded() }
+        }
         #if DEBUG
             Bundle(path: "/Applications/InjectionIII.app/Contents/Resources/macOSInjection.bundle")?.load()
             Bundle(path: "/Applications/InjectionIII.app/Contents/Resources/macOSSwiftUISupport.bundle")?.load()
@@ -35,12 +45,25 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         return WindowFactory.makeMainWindow(rootView: OraRoot())
     }
 
+    /// Links wait in `IncomingURLInbox` until a browser window is ready, so
+    /// a link that launches Ora opens in its first window instead of being
+    /// lost or opening a second, bare one (the-ora/browser#178).
     func handleIncomingURLs(_ urls: [URL]) {
-        let window = getWindow()!
-        for url in urls {
-            let userInfo: [AnyHashable: Any] = ["url": url]
-            DispatchQueue.main.async {
-                NotificationCenter.default.post(name: .openURL, object: window, userInfo: userInfo)
+        IncomingURLInbox.shared.add(urls)
+        openWindowForWaitingLinksIfNeeded()
+    }
+
+    /// Opens a browser window for links nobody can open: right away when Ora
+    /// has been running (every window was closed), or, while it launches,
+    /// only if its first window has not appeared a moment later.
+    private func openWindowForWaitingLinksIfNeeded() {
+        let isLaunching = launchDate.map { Date().timeIntervalSince($0) < 2 } ?? true
+        let delay: TimeInterval = isLaunching ? 1 : 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            MainActor.assumeIsolated {
+                let inbox = IncomingURLInbox.shared
+                guard !inbox.pendingURLs.isEmpty, !inbox.hasReceiver else { return }
+                _ = WindowFactory.makeMainWindow(rootView: OraRoot())
             }
         }
     }
