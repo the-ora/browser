@@ -90,7 +90,10 @@ class TabManager: ObservableObject {
         self.mediaController = mediaController
         self.tabSearchingService = tabSearchingService
 
-        self.modelContext.undoManager = UndoManager()
+        // No SwiftData undo: undoing a tab's changes could clear its required
+        // `container` and crash (the-ora/browser#161). Closed tabs come back
+        // from `recentlyClosedTabs` instead.
+        self.modelContext.undoManager = nil
         initializeActiveContainerAndTab()
 
         // Start automatic cleanup timer (every minute)
