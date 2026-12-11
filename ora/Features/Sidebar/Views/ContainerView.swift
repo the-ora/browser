@@ -11,6 +11,8 @@ struct ContainerView: View {
     @EnvironmentObject var privacyMode: PrivacyMode
     @EnvironmentObject var toastManager: ToastManager
 
+    @ObservedObject private var settings = SettingsStore.shared
+
     @State private var draggedItem: UUID?
     /// Identifies the current drag, so a late end of a previous one (even of
     /// the same tab) does not cancel it.
@@ -22,17 +24,19 @@ struct ContainerView: View {
                 SidebarURLDisplay()
             }
             if !privacyMode.isPrivate {
-                FavTabsGrid(
-                    tabs: favoriteTabs,
-                    draggedItem: $draggedItem,
-                    onDrag: dragTab,
-                    selectedContainerId: selectedContainer,
-                    onSelect: selectTab,
-                    onFavoriteToggle: toggleFavorite,
-                    onClose: removeTab,
-                    onDuplicate: duplicateTab,
-                    onMoveToContainer: moveTab
-                )
+                if showsSection(favoriteTabs) {
+                    FavTabsGrid(
+                        tabs: favoriteTabs,
+                        draggedItem: $draggedItem,
+                        onDrag: dragTab,
+                        selectedContainerId: selectedContainer,
+                        onSelect: selectTab,
+                        onFavoriteToggle: toggleFavorite,
+                        onClose: removeTab,
+                        onDuplicate: duplicateTab,
+                        onMoveToContainer: moveTab
+                    )
+                }
             } else {
                 VStack(alignment: .center, spacing: 8) {
                     Text("Private Browsing")
@@ -58,7 +62,7 @@ struct ContainerView: View {
             GeometryReader { scrollArea in
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 16) {
-                        if !privacyMode.isPrivate {
+                        if !privacyMode.isPrivate, showsSection(pinnedTabs) {
                             PinnedTabsList(
                                 tabs: pinnedTabs,
                                 draggedItem: $draggedItem,
@@ -92,6 +96,16 @@ struct ContainerView: View {
             }
         }
         .modifier(OraWindowDragGesture())
+    }
+
+    /// Empty Favorites and Pinned sections can be hidden in settings; they
+    /// still appear while a tab is dragged, so it can be dropped into them.
+    private func showsSection(_ tabs: [Tab]) -> Bool {
+        SidebarSectionVisibility.isVisible(
+            isEmpty: tabs.isEmpty,
+            showsEmptySections: settings.showEmptySidebarSections,
+            isDraggingTab: draggedItem != nil
+        )
     }
 
     private var favoriteTabs: [Tab] {
@@ -214,5 +228,11 @@ class TabItemProvider: NSItemProvider {
     var didEnd: (() -> Void)?
     deinit {
         didEnd?()
+    }
+}
+
+enum SidebarSectionVisibility {
+    static func isVisible(isEmpty: Bool, showsEmptySections: Bool, isDraggingTab: Bool) -> Bool {
+        !isEmpty || showsEmptySections || isDraggingTab
     }
 }
