@@ -31,6 +31,8 @@ struct OraRoot: View {
     let historyContext: ModelContext
     let downloadContext: ModelContext
     @State private var window: NSWindow?
+    /// Identifies this window to `IncomingURLInbox`.
+    @State private var incomingURLReceiverID = UUID()
 
     init(isPrivate: Bool = false) {
         _privacyMode = StateObject(wrappedValue: PrivacyMode(isPrivate: isPrivate))
@@ -259,6 +261,26 @@ struct OraRoot: View {
                         }
                     }
                 }
+                // Links from other apps open in normal windows only, once
+                // this one is ready (links that came while Ora launched wait
+                // in the inbox until then).
+                if !privacyMode.isPrivate {
+                    IncomingURLInbox.shared.register(
+                        id: incomingURLReceiverID,
+                        window: { window },
+                        open: { url in
+                            window?.makeKeyAndOrderFront(nil)
+                            tabManager.openTab(
+                                url: url,
+                                historyManager: historyManager,
+                                downloadManager: downloadManager,
+                                focusAfterOpening: true,
+                                isPrivate: false
+                            )
+                        }
+                    )
+                }
+
                 NotificationCenter.default.addObserver(forName: .openURL, object: nil, queue: .main) { note in
                     Task { @MainActor in
                         let targetWindow = window ?? NSApp.keyWindow
@@ -330,6 +352,9 @@ struct OraRoot: View {
                             }
                         }
                     }
+            }
+            .onDisappear {
+                IncomingURLInbox.shared.unregister(id: incomingURLReceiverID)
             }
     }
 }
