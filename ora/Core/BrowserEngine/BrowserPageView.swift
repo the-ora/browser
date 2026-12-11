@@ -77,6 +77,12 @@ final class BrowserPageHostView: NSView {
         hostedContentView?.frame = bounds
     }
 
+    /// A page stacked under the active one must not be hit by clicks, scrolls
+    /// or cursor checks, whatever order SwiftUI gives the stacked views.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        isFrontPage ? super.hitTest(point) : nil
+    }
+
     /// Escape that the page does not handle travels up the responder chain as
     /// `cancelOperation(_:)`. Left alone it reaches the window, which exits full
     /// screen (the-ora/browser#179), so it stops here. Pages still receive the
@@ -206,6 +212,7 @@ struct BrowserPageView: NSViewRepresentable {
         let contentView = page.contentView
         context.coordinator.update(page: page, contentView: contentView, isActive: isActive)
         hostView.isFrontPage = isActive
+        page.receivesPointerEvents = isActive
         hostView.host(contentView: contentView)
         hostView.cancelOperationHandler = Self.cancelOperationHandler(for: page)
         return hostView
@@ -216,6 +223,7 @@ struct BrowserPageView: NSViewRepresentable {
         let wasActive = context.coordinator.isActive
         context.coordinator.update(page: page, contentView: contentView, isActive: isActive)
         nsView.isFrontPage = isActive
+        page.receivesPointerEvents = isActive
         nsView.host(contentView: contentView)
         nsView.cancelOperationHandler = Self.cancelOperationHandler(for: page)
 
