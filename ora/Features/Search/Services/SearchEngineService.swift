@@ -91,8 +91,7 @@ class SearchEngineService: ObservableObject {
                 color: .blue,
                 icon: "google-capsule-logo",
                 aliases: ["google", "goo", "g", "search"],
-                searchURL:
-                "https://www.google.com/search?client=safari&rls=en&ie=UTF-8&oe=UTF-8&q={query}",
+                searchURL: "https://www.google.com/search?client=safari&rls=en&ie=UTF-8&oe=UTF-8&q={query}",
                 isAIChat: false,
                 autoSuggestions: self.googleSuggestions
             ),
@@ -295,8 +294,7 @@ class SearchEngineService: ObservableObject {
     func googleSuggestions(_ query: String) async -> [String] {
         guard
             let url = createSuggestionsURL(
-                urlString:
-                "https://suggestqueries.google.com/complete/search?client=firefox&q={query}",
+                urlString: "https://suggestqueries.google.com/complete/search?client=firefox&q={query}",
                 query: query
             )
         else {

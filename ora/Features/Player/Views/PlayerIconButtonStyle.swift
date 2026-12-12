@@ -6,8 +6,9 @@ struct PlayerIconButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(isEnabled ? Color.white.opacity(isHovering || configuration.isPressed ? 0.95 : 0.82)
-                : Color.white.opacity(0.35)
+            .foregroundStyle(
+                isEnabled ? Color.white.opacity(isHovering || configuration.isPressed ? 0.95 : 0.82)
+                    : Color.white.opacity(0.35)
             )
             .padding(.vertical, 4)
             .padding(.horizontal, 6)

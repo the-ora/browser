@@ -294,8 +294,9 @@ class Tab: ObservableObject, Identifiable {
         }
 
         // 3) Fallback to Google if for some reason engine lookup fails
-        if let fallbackURL = URL(string: "https://www.google.com/search?client=safari&rls=en&ie=UTF-8&oe=UTF-8&q="
-            + (input.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")
+        if let fallbackURL = URL(
+            string: "https://www.google.com/search?client=safari&rls=en&ie=UTF-8&oe=UTF-8&q="
+                + (input.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")
         ) {
             browserPage?.load(URLRequest(url: fallbackURL))
         }

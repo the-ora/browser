@@ -161,8 +161,10 @@ struct PasswordsSettingsView: View {
                         .textFieldStyle(.roundedBorder)
 
                     if filteredEntries.isEmpty {
-                        emptyState(message: searchText
-                            .isEmpty ? "No saved passwords yet." : "No saved passwords match that search.")
+                        emptyState(
+                            message: searchText
+                                .isEmpty ? "No saved passwords yet." : "No saved passwords match that search."
+                        )
                     } else {
                         passwordsTable
                     }

@@ -23,11 +23,10 @@ final class TabSearchingService: TabSearchingProviding {
         let activeContainerId = activeContainer?.id ?? UUID()
         let trimmedText = text.trimmingCharacters(in: .whitespaces)
 
-        let predicate: Predicate<Tab>
-        if trimmedText.isEmpty {
-            predicate = #Predicate { _ in true }
+        let predicate: Predicate<Tab> = if trimmedText.isEmpty {
+            #Predicate { _ in true }
         } else {
-            predicate = #Predicate { tab in
+            #Predicate { tab in
                 (
                     tab.urlString.localizedStandardContains(trimmedText) ||
                         tab.title
