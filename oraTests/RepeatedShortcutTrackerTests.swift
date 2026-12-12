@@ -47,4 +47,20 @@ struct RepeatedShortcutTrackerTests {
         let pressed = KeyChord(keyEquivalent: "D", modifiers: [.command, .shift])
         #expect(RepeatedShortcutTracker.isSameShortcut(stored, pressed))
     }
+
+    @Test func editingKeysAlwaysGoToThePage() {
+        let undo = KeyChord(keyEquivalent: "z", modifiers: [.command])
+        let redo = KeyChord(keyEquivalent: "Z", modifiers: [.command, .shift])
+        let paste = KeyChord(keyEquivalent: "v", modifiers: [.command])
+        #expect(RepeatedShortcutTracker.isEditingShortcut(undo))
+        #expect(RepeatedShortcutTracker.isEditingShortcut(redo))
+        #expect(RepeatedShortcutTracker.isEditingShortcut(paste))
+    }
+
+    @Test func oraShortcutsAreNotEditingKeys() {
+        #expect(!RepeatedShortcutTracker.isEditingShortcut(commandS))
+        #expect(!RepeatedShortcutTracker.isEditingShortcut(commandD))
+        let optionZ = KeyChord(keyEquivalent: "z", modifiers: [.command, .option])
+        #expect(!RepeatedShortcutTracker.isEditingShortcut(optionZ))
+    }
 }

@@ -254,19 +254,20 @@ struct URLBar: View {
                     .fill(tab.backgroundColor)
             )
             .animation(.easeOut(duration: 0.25), value: isEditing)
-            // Hidden button for keyboard shortcut
-            .overlay(
-                Button("") { startEditing() }
-                    .oraShortcut(KeyboardShortcuts.Address.focus)
-                    .opacity(0)
-                    .allowsHitTesting(false)
-            )
+            // Focus Address Bar menu command (KeyboardShortcuts.Address.focus)
+            .onChange(of: appState.addressBarFocusRequest) { _, _ in
+                startEditing()
+            }
             .onChange(of: tabManager.activeTab?.id) { _, _ in
-                if isEditing { dismissEditing() }
+                if isEditing {
+                    dismissEditing()
+                }
             }
             .onChange(of: appState.showLauncher) { _, newValue in
                 // Dismiss URL bar editing if the center launcher is opened
-                if newValue, isEditing { dismissEditing() }
+                if newValue, isEditing {
+                    dismissEditing()
+                }
             }
             .onReceive(NotificationCenter.default.publisher(for: .copyAddressURL)) { _ in
                 if let activeTab = tabManager.activeTab {

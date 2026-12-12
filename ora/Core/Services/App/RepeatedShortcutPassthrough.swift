@@ -27,13 +27,11 @@ final class RepeatedShortcutPassthrough {
         guard !event.isARepeat,
               let chord = KeyChord(fromEvent: event),
               chord.modifiers.contains(.command),
+              !RepeatedShortcutTracker.isEditingShortcut(chord),
               Self.isOraShortcut(chord),
-              Self.pageHasKeyboardFocus(in: event.window)
+              Self.pageHasKeyboardFocus(in: event.window),
+              tracker.isRepeat(of: chord, at: event.timestamp)
         else {
-            return event
-        }
-
-        guard tracker.isRepeat(of: chord, at: event.timestamp) else {
             return event
         }
 
@@ -80,6 +78,24 @@ struct RepeatedShortcutTracker {
         }
         lastPress = (chord, time)
         return false
+    }
+
+    /// Undo, redo, cut, copy, paste, paste and match style, and select all.
+    /// These always go to the page, even when a custom Ora shortcut uses one
+    /// (Close Tab on ⌘Z, say), so pressing them fast in a web editor never
+    /// runs an Ora command.
+    static let editingShortcuts: [KeyChord] = [
+        KeyChord(keyEquivalent: "z", modifiers: [.command]),
+        KeyChord(keyEquivalent: "z", modifiers: [.command, .shift]),
+        KeyChord(keyEquivalent: "x", modifiers: [.command]),
+        KeyChord(keyEquivalent: "c", modifiers: [.command]),
+        KeyChord(keyEquivalent: "v", modifiers: [.command]),
+        KeyChord(keyEquivalent: "v", modifiers: [.command, .option, .shift]),
+        KeyChord(keyEquivalent: "a", modifiers: [.command])
+    ]
+
+    static func isEditingShortcut(_ chord: KeyChord) -> Bool {
+        editingShortcuts.contains { isSameShortcut($0, chord) }
     }
 
     /// Shortcuts with ⇧ are stored with a lowercase key, while key events

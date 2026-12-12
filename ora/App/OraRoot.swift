@@ -197,6 +197,10 @@ struct OraRoot: View {
                         if let activeTab = tabManager.activeTab { appState.showFinderIn = activeTab.id }
                     }
                 }
+                NotificationCenter.default.addObserver(forName: .focusAddressBar, object: nil, queue: .main) { note in
+                    guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
+                    appState.addressBarFocusRequest += 1
+                }
                 NotificationCenter.default.addObserver(forName: .toggleFullURL, object: nil, queue: .main) { note in
                     guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
                     toolbarManager.showFullURL.toggle()

@@ -64,6 +64,9 @@ class AppState: ObservableObject {
     @Published var isFloatingTabSwitchVisible: Bool = false
     @Published var isFullscreen: Bool = false
     @Published var isURLBarEditing: Bool = false
+    /// Bumped by the Focus Address Bar command; the visible address bar
+    /// (toolbar URL bar or sidebar URL display) reacts to the change.
+    @Published var addressBarFocusRequest: Int = 0
 }
 
 @main
