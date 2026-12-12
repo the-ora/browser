@@ -325,8 +325,7 @@ actor AdBlockService {
         schedulerTask?.cancel()
 
         schedulerTask = Task { [weak self] in
-            guard let self else { return }
-            guard let nextWakeInterval = await self.minimumAutoRefreshInterval() else { return }
+            guard let self, let nextWakeInterval = await self.minimumAutoRefreshInterval() else { return }
 
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(nextWakeInterval))

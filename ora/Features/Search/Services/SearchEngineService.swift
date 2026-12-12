@@ -262,13 +262,11 @@ class SearchEngineService: ObservableObject {
     }
 
     func getSearchURLForEngine(engineName: SearchEngineID, query: String) -> URL? {
-        if let engine = getSearchEngine(engineName) {
-            if let url = createSearchURL(
-                for: engine,
-                query: query
-            ) {
-                return url
-            }
+        if let engine = getSearchEngine(engineName), let url = createSearchURL(
+            for: engine,
+            query: query
+        ) {
+            return url
         }
         return nil
     }
