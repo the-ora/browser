@@ -6,12 +6,12 @@ import Testing
 struct HistoryListTests {
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC")!
+        calendar.timeZone = .gmt
         return calendar
     }
 
-    private func date(_ day: Int, _ hour: Int, month: Int = 3) -> Date {
-        calendar.date(from: DateComponents(year: 2026, month: month, day: day, hour: hour))!
+    private func date(_ day: Int, _ hour: Int, month: Int = 3) throws -> Date {
+        try #require(calendar.date(from: DateComponents(year: 2026, month: month, day: day, hour: hour)))
     }
 
     // MARK: - Search
@@ -30,25 +30,28 @@ struct HistoryListTests {
 
     // MARK: - Grouping
 
-    @Test func groupsByDayNewestFirst() {
-        let entries = [date(10, 9), date(12, 8), date(10, 18), date(12, 20), date(11, 0)]
+    @Test func groupsByDayNewestFirst() throws {
+        let entries = try [date(10, 9), date(12, 8), date(10, 18), date(12, 20), date(11, 0)]
 
         let sections = HistoryList.groupedByDay(entries, calendar: calendar) { $0 }
 
-        #expect(sections.map(\.day) == [date(12, 0), date(11, 0), date(10, 0)])
-        #expect(sections.map(\.entries) == [
+        let expectedDays = try [date(12, 0), date(11, 0), date(10, 0)]
+        let expectedEntries = try [
             [date(12, 20), date(12, 8)],
             [date(11, 0)],
             [date(10, 18), date(10, 9)]
-        ])
+        ]
+        #expect(sections.map(\.day) == expectedDays)
+        #expect(sections.map(\.entries) == expectedEntries)
     }
 
-    @Test func groupingUsesTheCalendarTimeZone() {
+    @Test func groupingUsesTheCalendarTimeZone() throws {
         // 23:00 UTC on the 10th is already the 11th in Tokyo.
         var tokyo = calendar
-        tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        tokyo.timeZone = try #require(TimeZone(identifier: "Asia/Tokyo"))
+        let entries = try [date(10, 23), date(10, 1)]
 
-        let sections = HistoryList.groupedByDay([date(10, 23), date(10, 1)], calendar: tokyo) { $0 }
+        let sections = HistoryList.groupedByDay(entries, calendar: tokyo) { $0 }
 
         #expect(sections.count == 2)
     }
@@ -59,14 +62,16 @@ struct HistoryListTests {
 
     // MARK: - Titles
 
-    @Test func recentDaysAreNamed() {
-        let now = date(12, 15)
-        #expect(HistoryList.title(forDay: date(12, 0), now: now, calendar: calendar) == "Today")
-        #expect(HistoryList.title(forDay: date(11, 0), now: now, calendar: calendar) == "Yesterday")
+    @Test func recentDaysAreNamed() throws {
+        let now = try date(12, 15)
+        let today = try date(12, 0)
+        let yesterday = try date(11, 0)
+        #expect(HistoryList.title(forDay: today, now: now, calendar: calendar) == "Today")
+        #expect(HistoryList.title(forDay: yesterday, now: now, calendar: calendar) == "Yesterday")
     }
 
-    @Test func olderDaysShowTheirDate() {
-        let title = HistoryList.title(
+    @Test func olderDaysShowTheirDate() throws {
+        let title = try HistoryList.title(
             forDay: date(2, 0),
             now: date(12, 15),
             calendar: calendar,
@@ -94,15 +99,15 @@ struct HistoryManagerTests {
         return space
     }
 
-    private func visit(_ urlString: String, in space: TabContainer) {
-        let url = URL(string: urlString)!
+    private func visit(_ urlString: String, in space: TabContainer) throws {
+        let url = try #require(URL(string: urlString))
         manager.record(title: urlString, url: url, faviconURL: url, container: space)
     }
 
     @Test func deleteRemovesOnlyThatEntry() throws {
         let work = space("Work")
-        visit("https://a.example", in: work)
-        visit("https://b.example", in: work)
+        try visit("https://a.example", in: work)
+        try visit("https://b.example", in: work)
 
         let entry = try #require(manager.search("a.example", activeContainerId: work.id).first)
         manager.delete(entry)
@@ -110,11 +115,11 @@ struct HistoryManagerTests {
         #expect(manager.search("", activeContainerId: work.id).map(\.urlString) == ["https://b.example"])
     }
 
-    @Test func clearingASpaceKeepsOtherSpacesHistory() {
+    @Test func clearingASpaceKeepsOtherSpacesHistory() throws {
         let work = space("Work")
         let personal = space("Personal")
-        visit("https://a.example", in: work)
-        visit("https://b.example", in: personal)
+        try visit("https://a.example", in: work)
+        try visit("https://b.example", in: personal)
 
         manager.clearContainerHistory(work)
 
