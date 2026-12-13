@@ -23,10 +23,14 @@ final class TabSearchingService: TabSearchingProviding {
         let activeContainerId = activeContainer?.id ?? UUID()
         let trimmedText = text.trimmingCharacters(in: .whitespaces)
 
-        let predicate: Predicate<Tab> = if trimmedText.isEmpty {
-            #Predicate { _ in true }
+        // The compiler rejects #Predicate inside an `if` expression, so
+        // SwiftFormat must not turn this into `let predicate = if ...`.
+        let predicate: Predicate<Tab>
+        // swiftformat:disable:next conditionalAssignment
+        if trimmedText.isEmpty {
+            predicate = #Predicate { _ in true }
         } else {
-            #Predicate { tab in
+            predicate = #Predicate { tab in
                 (
                     tab.urlString.localizedStandardContains(trimmedText) ||
                         tab.title
