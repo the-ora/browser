@@ -56,26 +56,28 @@ class HistoryManager: ObservableObject {
     }
 
     func search(_ text: String, activeContainerId: UUID) -> [History] {
-        let trimmedText = text.trimmingCharacters(in: .whitespaces)
         let descriptor = FetchDescriptor<History>(
             predicate: #Predicate { $0.container?.id == activeContainerId },
             sortBy: [SortDescriptor(\.lastAccessedAt, order: .reverse)]
         )
 
         do {
-            let histories = try modelContext.fetch(descriptor)
-
-            guard !trimmedText.isEmpty else {
-                return histories
-            }
-
-            return histories.filter { history in
-                history.urlString.localizedStandardContains(trimmedText) ||
-                    history.title.localizedStandardContains(trimmedText)
+            return try modelContext.fetch(descriptor).filter { history in
+                HistoryList.matches(title: history.title, urlString: history.urlString, query: text)
             }
         } catch {
             logger.error("Error fetching history: \(String(describing: error), privacy: .public)")
             return []
+        }
+    }
+
+    func delete(_ history: History) {
+        modelContext.delete(history)
+
+        do {
+            try modelContext.save()
+        } catch {
+            logger.error("Failed to delete history entry: \(error.localizedDescription)")
         }
     }
 
