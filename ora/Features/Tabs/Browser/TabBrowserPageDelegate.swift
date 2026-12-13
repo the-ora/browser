@@ -138,14 +138,13 @@ final class TabBrowserPageDelegate: BrowserPageDelegate {
             return
         }
 
-        let kinds: Set<SitePermissionKind>
-        switch permission {
+        let kinds: Set<SitePermissionKind> = switch permission {
         case .camera:
-            kinds = [.camera]
+            [.camera]
         case .microphone:
-            kinds = [.microphone]
+            [.microphone]
         case .cameraAndMicrophone:
-            kinds = [.camera, .microphone]
+            [.camera, .microphone]
         }
 
         let topHost = page.currentURL?.host

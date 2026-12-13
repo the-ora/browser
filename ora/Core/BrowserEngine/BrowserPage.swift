@@ -395,8 +395,8 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         originalURL = nil
     }
 
-    // Keep the `type:` parameter: without it this doesn't match the WKUIDelegate selector
-    // and WebKit silently never calls it (the-ora/browser#170).
+    /// Keep the `type:` parameter: without it this doesn't match the WKUIDelegate selector
+    /// and WebKit silently never calls it (the-ora/browser#170).
     func webView(
         _ webView: WKWebView,
         requestMediaCapturePermissionFor origin: WKSecurityOrigin,
@@ -404,20 +404,7 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         type: WKMediaCaptureType,
         decisionHandler: @escaping (WKPermissionDecision) -> Void
     ) {
-        let permission: BrowserPermissionKind
-        switch type {
-        case .camera:
-            permission = .camera
-        case .microphone:
-            permission = .microphone
-        case .cameraAndMicrophone:
-            permission = .cameraAndMicrophone
-        @unknown default:
-            decisionHandler(.deny)
-            return
-        }
-
-        guard let delegate else {
+        guard let permission = Self.permissionKind(for: type), let delegate else {
             decisionHandler(.deny)
             return
         }
@@ -432,6 +419,15 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
             isMainFrame: frame.isMainFrame
         ) { decision in
             decisionHandler(decision == .grant ? .grant : .deny)
+        }
+    }
+
+    private static func permissionKind(for type: WKMediaCaptureType) -> BrowserPermissionKind? {
+        switch type {
+        case .camera: return .camera
+        case .microphone: return .microphone
+        case .cameraAndMicrophone: return .cameraAndMicrophone
+        @unknown default: return nil
         }
     }
 
