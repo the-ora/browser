@@ -13,16 +13,17 @@ final class FilterListUpdateService {
     }
 
     func isValidCustomListURL(_ rawValue: String) -> Bool {
-        guard let url = normalizedURL(from: rawValue) else { return false }
-        guard let scheme = url.scheme?.lowercased() else { return false }
+        guard let url = normalizedURL(from: rawValue), let scheme = url.scheme?.lowercased() else { return false }
         return scheme == "http" || scheme == "https"
     }
 
     func normalizedURL(from rawValue: String) -> URL? {
-        guard let url = URL(string: rawValue.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            return nil
-        }
-        guard let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme) else {
+        guard let url = URL(string: rawValue.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let scheme = url.scheme?.lowercased(), [
+                  "http",
+                  "https"
+              ].contains(scheme)
+        else {
             return nil
         }
         return url

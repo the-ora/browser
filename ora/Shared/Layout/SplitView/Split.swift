@@ -189,7 +189,9 @@ public struct Split<P: View, D: SplitDivider, S: View>: View {
         let newLength = horizontal ? size.width : size.height
         let delta = newLength - oldLength
         self.oldSize = size  // Retain even if delta might be zero because layout might change
-        if delta == 0 { return }
+        if delta == 0 {
+            return
+        }
         let oldPLength = constrainedFraction * oldLength
         // If holding the primary side constant, the pLength doesn't change
         let newPLength = side.isPrimary ? oldPLength : oldPLength + delta
@@ -336,12 +338,10 @@ public struct Split<P: View, D: SplitDivider, S: View>: View {
         let length = layout.isHorizontal ? size.width : size.height
         if let side = hide.side {
             return side.isSecondary ? length : 0
+        } else if let sideToHide = sideToHide() {
+            return sideToHide.isSecondary ? length : 0
         } else {
-            if let sideToHide = sideToHide() {
-                return sideToHide.isSecondary ? length : 0
-            } else {
-                return length * constrainedFraction
-            }
+            return length * constrainedFraction
         }
     }
 
@@ -350,12 +350,10 @@ public struct Split<P: View, D: SplitDivider, S: View>: View {
         let length = layout.isHorizontal ? size.width : size.height
         if let side = hide.side {
             return side.isPrimary ? length : 0
+        } else if let sideToHide = sideToHide() {
+            return sideToHide.isPrimary ? length : 0
         } else {
-            if let sideToHide = sideToHide() {
-                return sideToHide.isPrimary ? length : 0
-            } else {
-                return length - pLength(in: size)
-            }
+            return length - pLength(in: size)
         }
     }
 
