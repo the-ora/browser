@@ -47,7 +47,12 @@ struct WebInspectorRestoreTests {
         let host = BrowserPageHostView(frame: .zero)
         var joined = 0
         host.didMoveToWindowHandler = { joined += 1 }
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100), styleMask: [], backing: .buffered, defer: true)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
+            styleMask: [],
+            backing: .buffered,
+            defer: true
+        )
 
         window.contentView?.addSubview(host)
 
