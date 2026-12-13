@@ -183,8 +183,8 @@ struct OraTests {
         #expect(emailSuggestions.emailSuggestions == [emailSuggestion])
     }
 
-    // SettingsStore.shared is observed by the open browser window's views,
-    // which must only update on the main thread.
+    /// SettingsStore.shared is observed by the open browser window's views,
+    /// which must only update on the main thread.
     @Test @MainActor func storesPrivacySettingsPerSpaceIndependently() {
         let store = SettingsStore.shared
         let firstContainerID = UUID()
@@ -218,8 +218,8 @@ struct OraTests {
         #expect(store.privacySettings(for: secondContainerID) == baselineSecondSettings)
     }
 
-    // SettingsStore.shared is observed by the open browser window's views,
-    // which must only update on the main thread.
+    /// SettingsStore.shared is observed by the open browser window's views,
+    /// which must only update on the main thread.
     @Test @MainActor func removingContainerSettingsResetsSpacePrivacyOverrides() {
         let store = SettingsStore.shared
         let containerID = UUID()
@@ -259,8 +259,8 @@ struct OraTests {
         #expect(service.isValidCustomListURL("file:///tmp/filter.txt") == false)
     }
 
-    // SettingsStore.shared is observed by the open browser window's views,
-    // which must only update on the main thread.
+    /// SettingsStore.shared is observed by the open browser window's views,
+    /// which must only update on the main thread.
     @Test @MainActor func persistsAdBlockUpdateModePerSpace() {
         let store = SettingsStore.shared
         let containerID = UUID()
@@ -450,8 +450,8 @@ struct OraTests {
         #expect(failed.status == .failed)
     }
 
-    // SettingsStore.shared is observed by the open browser window's views,
-    // which must only update on the main thread.
+    /// SettingsStore.shared is observed by the open browser window's views,
+    /// which must only update on the main thread.
     @Test @MainActor func settingsRefreshStaysOfflineWithoutCachedRawList() async {
         let store = SettingsStore.shared
         let baselineLists = store.adBlockFilterLists
