@@ -1,382 +1,417 @@
-//
-//  OraExtensionManager.swift
-//  ora
-//
-//  Created by keni on 9/17/25.
-//
-
+import AppKit
 import os.log
-import SwiftUI
 import WebKit
 
-// MARK: - Ora Extension Manager
-class ExtensionManager: NSObject, ObservableObject {
-    static let shared = ExtensionManager()
+private let logger = Logger(subsystem: "com.orabrowser.ora", category: "ExtensionManager")
 
-    var controller: WKWebExtensionController
-    private let logger = Logger(subsystem: "com.ora.browser", category: "ExtensionManager")
+/// A loaded extension and the folder it was loaded from.
+@available(macOS 15.4, *)
+struct InstalledWebExtension: Identifiable {
+    let directory: URL
+    let context: WKWebExtensionContext
 
-    @Published var installedExtensions: [WKWebExtension] = []
-    var extensionMap: [URL: WKWebExtension] = [:]
-    var tabManager: TabManager?
-    private var nextId: Int = 1
-    private var nextWindowId: Int = 1
-    private(set) var mainWindow: ExtensionWindowWrapper?
-    
-    override init() {
-        logger.info("Initializing OraExtensionManager")
-        let config = WKWebExtensionController.Configuration(identifier: UUID())
-        controller = WKWebExtensionController(configuration: config)
-        super.init()
-        controller.delegate = self
-        logger.info("OraExtensionManager initialized successfully")
-        print("[ExtMgr] controller ready with identifier=\(config.identifier?.uuidString ?? "nil")")
+    var id: URL {
+        directory
     }
 
-    func nextTabId() -> Int {
-        let current = nextId
-        nextId += 1
-        return current
+    var webExtension: WKWebExtension {
+        context.webExtension
     }
 
-    func nextWindowID() -> Int {
-        let current = nextWindowId
-        nextWindowId += 1
-        return current
-    }
-
-    @MainActor
-    func ensureWindowOpened() {
-        if mainWindow == nil {
-            let window = ExtensionWindowWrapper(id: nextWindowID())
-            mainWindow = window
-            controller.didOpenWindow(window)
-            print("[ExtMgr] didOpenWindow id=\(window.id)")
-        }
-    }
-
-    /// Install an extension from a local file
-    @MainActor
-    func installExtension(from url: URL) async  {
-        logger.info("Starting extension installation from URL: \(url.path)")
-
-        Task {
-            do {
-                logger.debug("Creating WKWebExtension from resource URL")
-                let webExtension = try await WKWebExtension(resourceBaseURL: url)
-                logger.debug("Extension created successfully: \(webExtension.displayName ?? "Unknown")")
-                print("[ExtMgr] created extension name=\(webExtension.displayName ?? "Unknown") base=\(url.path)")
-                
-                logger.debug("Creating WKWebExtensionContext")
-                let webContext = WKWebExtensionContext(for: webExtension)
-                webContext.isInspectable = true
-                print("[ExtMgr] context created for=\(webExtension.displayName ?? "Unknown")")
-
-                logger.debug("Loading extension context into controller")
-                try controller.load(webContext)
-                print("[ExtMgr] context loaded for=\(webExtension.displayName ?? "Unknown")")
-
-                // Load background content if available
-                webContext.loadBackgroundContent { [self] error in
-                    if let error {
-                        self.logger.error("Failed to load background content: \(error.localizedDescription)")
-                    } else {
-                        self.logger.debug("Background content loaded successfully")
-                    }
-                }
-
-                // Grant permissions
-                if let allUrlsPattern = try? WKWebExtension.MatchPattern(string: "<all_urls>") {
-                    webContext.setPermissionStatus(.grantedExplicitly, for: allUrlsPattern)
-                    logger.debug("Granted <all_urls> permission for extension")
-                    print("[ExtMgr] granted <all_urls> for=\(webExtension.displayName ?? "Unknown")")
-                }
-                let storagePermission = WKWebExtension.Permission.storage
-                webContext.setPermissionStatus(.grantedExplicitly, for: storagePermission)
-                logger.debug("Granted storage permission for extension")
-                print("[ExtMgr] granted storage for=\(webExtension.displayName ?? "Unknown")")
-
-
-                let permissionsToGrant: [WKWebExtension.Permission] = [
-                    .activeTab,
-                    .alarms,
-                    .clipboardWrite,
-                    .contextMenus,
-                    .cookies,
-                    .declarativeNetRequest,
-                    .declarativeNetRequestFeedback,
-                    .declarativeNetRequestWithHostAccess,
-                    .menus,
-                    .nativeMessaging,
-                    .scripting,
-                    .storage,
-                    .tabs,
-                    .unlimitedStorage,
-                    .webNavigation,
-                    .webRequest
-                ]
-                for permission in permissionsToGrant {
-                    webContext.setPermissionStatus(.grantedExplicitly, for: permission)
-                    print("[ExtMgr] granted \(permission) for=\(webExtension.displayName ?? "Unknown")")
-                }
-
-                print("\(controller.extensionContexts.count) ctx")
-                print("\(controller.extensions.count) ext")
-
-                logger.debug("Adding extension to installed extensions list")
-                installedExtensions.append(webExtension)
-                extensionMap[url] = webExtension
-
-                logger.info("Extension installed successfully: \(webExtension.displayName ?? "Unknown")")
-            } catch {
-                logger.error("Failed to install extension from \(url.path): \(error.localizedDescription)")
-                print("❌ Failed to install extension: \(error)")
-            }
-        }
-    }
-
-    /// Load all available extensions from the extensions directory
-    @MainActor
-    func loadAllExtensions() async {
-        logger.info("Loading all available extensions")
-        let supportDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let extensionsDir = supportDir.appendingPathComponent("extensions")
-
-        guard FileManager.default.fileExists(atPath: extensionsDir.path) else {
-            logger.info("Extensions directory does not exist, skipping load")
-            return
-        }
-
-        do {
-            let contents = try FileManager.default.contentsOfDirectory(
-                at: extensionsDir,
-                includingPropertiesForKeys: [.isDirectoryKey]
-            )
-            for url in contents {
-                var isDir: ObjCBool = false
-                if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
-                    logger.debug("Loading extension from: \(url.path)")
-                    await installExtension(from: url)
-                }
-            }
-            logger.info("Finished loading all extensions")
-        } catch {
-            logger.error("Failed to load extensions: \(error.localizedDescription)")
-        }
-    }
-
-    /// Uninstall extension
-    func uninstallExtension(_ webExtension: WKWebExtension) {
-        logger.info("Uninstalling extension: \(webExtension.displayName ?? "Unknown")")
-
-        // TODO: Implement proper unload when available
-        // controller.unload(webExtension)
-
-        let removedCount = installedExtensions.count
-        installedExtensions.removeAll { $0 == webExtension }
-        extensionMap = extensionMap.filter { $0.value != webExtension }
-        let newCount = installedExtensions.count
-
-        if removedCount > newCount {
-            logger.info("Extension uninstalled successfully. Remaining extensions: \(newCount)")
-        } else {
-            logger.warning("Extension not found in installed extensions list")
-        }
+    var displayName: String {
+        webExtension.displayName ?? directory.lastPathComponent
     }
 }
 
-// MARK: - Delegate for Permissions & Lifecycle
+enum ExtensionWindowOrdering {
+    /// Window order reported to `windows.getAll`: the focused window first,
+    /// then the others in the order they were opened.
+    static func ordered<Key: Equatable>(_ keys: [Key], focused: Key?) -> [Key] {
+        guard let focused, keys.contains(focused) else { return keys }
+        return [focused] + keys.filter { $0 != focused }
+    }
+}
+
+/// Owns the app-wide `WKWebExtensionController`, the installed extensions and
+/// the tab/window wrappers WebKit uses to implement the `tabs`/`windows` APIs.
+@available(macOS 15.4, *)
+@MainActor
+final class ExtensionManager: NSObject, ObservableObject {
+    static let shared = ExtensionManager()
+
+    let controller: WKWebExtensionController
+    let storage: ExtensionStorage
+
+    @Published private(set) var installedExtensions: [InstalledWebExtension] = []
+    /// Folders in the extensions directory that failed to load, with the reason.
+    @Published private(set) var loadFailures: [URL: String] = [:]
+
+    private var windowWrappers: [ObjectIdentifier: ExtensionWindowWrapper] = [:]
+    private var windowOrder: [ObjectIdentifier] = []
+    private var tabWrappersByID: [UUID: ExtensionTabWrapper] = [:]
+    private var popupAnchors: [ObjectIdentifier: WeakViewBox] = [:]
+    private var keyWindowObserver: NSObjectProtocol?
+    private var hasLoadedInstalledExtensions = false
+
+    private final class WeakViewBox {
+        weak var view: NSView?
+
+        init(_ view: NSView) {
+            self.view = view
+        }
+    }
+
+    init(storage: ExtensionStorage = .default) {
+        // Persistent, shared storage: extension data survives relaunches.
+        controller = WKWebExtensionController(configuration: .default())
+        self.storage = storage
+        super.init()
+        controller.delegate = self
+        keyWindowObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didBecomeKeyNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let window = note.object as? NSWindow
+            MainActor.assumeIsolated {
+                self?.windowDidBecomeKey(window)
+            }
+        }
+    }
+
+    // MARK: - Installed extensions
+
+    /// Loads every folder in the extensions directory. Runs once per launch.
+    func loadInstalledExtensions() {
+        guard !hasLoadedInstalledExtensions else { return }
+        hasLoadedInstalledExtensions = true
+        for directory in storage.installedDirectories() {
+            Task {
+                await load(from: directory)
+            }
+        }
+    }
+
+    /// Copies an unpacked extension folder into the extensions directory and loads it.
+    func installFolder(_ source: URL) async throws {
+        let directory = try storage.importFolder(source)
+        try await loadOrRemove(directory)
+    }
+
+    /// Unpacks a `.zip`/`.xpi` archive into the extensions directory and loads it.
+    func installArchive(_ archive: URL) async throws {
+        // Unzipping runs a child process; keep it off the main thread.
+        let storage = storage
+        let directory = try await Task.detached { try storage.importArchive(archive) }.value
+        try await loadOrRemove(directory)
+    }
+
+    func uninstall(_ installed: InstalledWebExtension) {
+        do {
+            try controller.unload(installed.context)
+        } catch {
+            logger.error("Unloading \(installed.displayName) failed: \(error.localizedDescription)")
+        }
+        installedExtensions.removeAll { $0.directory == installed.directory }
+        popupAnchors[ObjectIdentifier(installed.context)] = nil
+        removeDirectory(installed.directory)
+    }
+
+    func removeFailedDirectory(_ directory: URL) {
+        loadFailures[directory] = nil
+        removeDirectory(directory)
+    }
+
+    private func removeDirectory(_ directory: URL) {
+        do {
+            try storage.remove(directory)
+        } catch {
+            logger.error("Removing \(directory.lastPathComponent) failed: \(error.localizedDescription)")
+        }
+    }
+
+    private func loadOrRemove(_ directory: URL) async throws {
+        do {
+            try await loadThrowing(from: directory)
+        } catch {
+            removeDirectory(directory)
+            throw error
+        }
+    }
+
+    private func load(from directory: URL) async {
+        do {
+            try await loadThrowing(from: directory)
+        } catch {
+            logger.error("Loading extension at \(directory.path) failed: \(error.localizedDescription)")
+            loadFailures[directory] = error.localizedDescription
+        }
+    }
+
+    private func loadThrowing(from directory: URL) async throws {
+        guard !installedExtensions.contains(where: { $0.directory == directory }) else { return }
+
+        let webExtension = try await WKWebExtension(resourceBaseURL: directory)
+        let context = WKWebExtensionContext(for: webExtension)
+        context.uniqueIdentifier = ExtensionStorage.uniqueIdentifier(forDirectoryName: directory.lastPathComponent)
+        context.isInspectable = true
+        grantRequestedAccess(to: context)
+
+        try controller.load(context)
+        loadFailures[directory] = nil
+        installedExtensions.append(InstalledWebExtension(directory: directory, context: context))
+
+        if webExtension.hasBackgroundContent {
+            do {
+                try await context.loadBackgroundContent()
+            } catch {
+                logger.error("Background content failed to load: \(error.localizedDescription)")
+            }
+        }
+        logger.info("Loaded extension \(webExtension.displayName ?? directory.lastPathComponent)")
+    }
+
+    /// Same policy as before the port: everything the extension asks for is
+    /// granted, including access to all sites. There is no permission UI yet.
+    private func grantRequestedAccess(to context: WKWebExtensionContext) {
+        for permission in context.webExtension.requestedPermissions {
+            context.setPermissionStatus(.grantedExplicitly, for: permission)
+        }
+        if let allURLs = try? WKWebExtension.MatchPattern(string: "<all_urls>") {
+            context.setPermissionStatus(.grantedExplicitly, for: allURLs)
+        }
+    }
+
+    static func extensionError(code: Int, _ message: String) -> NSError {
+        NSError(domain: "OraExtensionError", code: code, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+
+    // MARK: - Toolbar actions
+
+    /// Runs the extension's toolbar action for `tab`: shows its popup anchored
+    /// to `anchor`, or fires `action.onClicked` when it has no popup.
+    func performAction(for installed: InstalledWebExtension, tab: Tab?, anchor: NSView) {
+        popupAnchors[ObjectIdentifier(installed.context)] = WeakViewBox(anchor)
+        installed.context.performAction(for: tab.flatMap(tabWrapper(for:)))
+    }
+
+    func action(for installed: InstalledWebExtension, tab: Tab?) -> WKWebExtension.Action? {
+        installed.context.action(for: tab.flatMap(tabWrapper(for:)))
+    }
+
+    // MARK: - Windows
+
+    func registerWindow(for tabManager: TabManager) {
+        let key = ObjectIdentifier(tabManager)
+        guard windowWrappers[key] == nil else { return }
+        let wrapper = ExtensionWindowWrapper(tabManager: tabManager, manager: self)
+        windowWrappers[key] = wrapper
+        windowOrder.append(key)
+        controller.didOpenWindow(wrapper)
+    }
+
+    func unregisterWindow(for tabManager: TabManager) {
+        let key = ObjectIdentifier(tabManager)
+        guard let wrapper = windowWrappers.removeValue(forKey: key) else { return }
+        windowOrder.removeAll { $0 == key }
+        for tabWrapper in tabWrappers(in: wrapper) {
+            controller.didCloseTab(tabWrapper, windowIsClosing: true)
+            if let id = tabWrapper.tab?.id {
+                tabWrappersByID[id] = nil
+            }
+        }
+        controller.didCloseWindow(wrapper)
+    }
+
+    func windowWrapper(containing tabWrapper: ExtensionTabWrapper) -> ExtensionWindowWrapper? {
+        guard let tabManager = tabWrapper.tab?.tabManager else { return nil }
+        return windowWrappers[ObjectIdentifier(tabManager)]
+    }
+
+    private var focusedWindowKey: ObjectIdentifier? {
+        guard let keyWindow = NSApp.keyWindow else { return nil }
+        return windowOrder.first { windowWrappers[$0]?.nsWindow === keyWindow }
+    }
+
+    private var orderedWindows: [ExtensionWindowWrapper] {
+        ExtensionWindowOrdering.ordered(windowOrder, focused: focusedWindowKey).compactMap { windowWrappers[$0] }
+    }
+
+    private func windowDidBecomeKey(_ window: NSWindow?) {
+        guard let key = windowOrder.first(where: { windowWrappers[$0]?.nsWindow === window }) else { return }
+        controller.didFocusWindow(windowWrappers[key])
+    }
+
+    // MARK: - Tabs
+
+    func tabWrapper(for tab: Tab) -> ExtensionTabWrapper? {
+        tabWrappersByID[tab.id]
+    }
+
+    /// Tabs of a window in sidebar order (container, then type, then position).
+    func tabWrappers(in window: ExtensionWindowWrapper) -> [ExtensionTabWrapper] {
+        guard let tabManager = window.tabManager else { return [] }
+        return tabWrappersByID.values
+            .compactMap { wrapper -> (ExtensionTabWrapper, Tab)? in
+                guard let tab = wrapper.tab, tab.tabManager === tabManager else { return nil }
+                return (wrapper, tab)
+            }
+            .sorted { lhs, rhs in
+                let left = lhs.1
+                let right = rhs.1
+                if left.container.id != right.container.id {
+                    return left.container.id.uuidString < right.container.id.uuidString
+                }
+                if left.type != right.type {
+                    return left.type.rawValue < right.type.rawValue
+                }
+                return left.order < right.order
+            }
+            .map(\.0)
+    }
+
+    /// Called once a tab has a page that carries the extension controller.
+    func tabDidCreatePage(_ tab: Tab) {
+        guard tabWrappersByID[tab.id] == nil, let tabManager = tab.tabManager else { return }
+        // A window's first pages are created before its view appears and registers it.
+        registerWindow(for: tabManager)
+        let wrapper = ExtensionTabWrapper(tab: tab, manager: self)
+        tabWrappersByID[tab.id] = wrapper
+        controller.didOpenTab(wrapper)
+        if tabManager.isActive(tab) {
+            controller.didActivateTab(wrapper, previousActiveTab: nil)
+        }
+    }
+
+    func tabWillTearDownPage(_ tab: Tab) {
+        guard let wrapper = tabWrappersByID.removeValue(forKey: tab.id) else { return }
+        controller.didCloseTab(wrapper, windowIsClosing: false)
+    }
+
+    func tabDidActivate(_ tab: Tab, previous: Tab?) {
+        guard let wrapper = tabWrapper(for: tab) else { return }
+        controller.didActivateTab(wrapper, previousActiveTab: previous.flatMap(tabWrapper(for:)))
+    }
+
+    func tabDidChangeProperties(_ tab: Tab) {
+        guard let wrapper = tabWrapper(for: tab) else { return }
+        controller.didChangeTabProperties([.URL, .title, .loading], for: wrapper)
+    }
+}
+
+// MARK: - WKWebExtensionControllerDelegate
+
+@available(macOS 15.4, *)
 extension ExtensionManager: WKWebExtensionControllerDelegate {
-    
-    // When extension requests new permissions
     func webExtensionController(
         _ controller: WKWebExtensionController,
-        webExtension: WKWebExtension,
-        requestsAccessTo permissions: [WKWebExtension.Permission]
-    ) async -> Bool {
-        let extensionName = webExtension.displayName ?? "Unknown"
-        let permissionNames = permissions.map(\.rawValue).joined(separator: ", ")
-
-        logger.info("Extension '\(extensionName)' requesting permissions: \(permissionNames)")
-
-        // ✅ Show SwiftUI prompt to user
-        print("🔒 Extension \(extensionName) requests: \(permissionNames)")
-
-        // TODO: Replace with real SwiftUI dialog
-        let granted = true // allow for now
-        logger.info("Permission request for '\(extensionName)' \(granted ? "granted" : "denied")")
-
-        return granted
+        openWindowsFor extensionContext: WKWebExtensionContext
+    ) -> [any WKWebExtensionWindow] {
+        orderedWindows
     }
 
-    // Handle background script messages
     func webExtensionController(
         _ controller: WKWebExtensionController,
-        webExtension: WKWebExtension,
-        didReceiveMessage message: Any,
-        from context: WKWebExtensionContext
+        focusedWindowFor extensionContext: WKWebExtensionContext
+    ) -> (any WKWebExtensionWindow)? {
+        focusedWindowKey.flatMap { windowWrappers[$0] } ?? orderedWindows.first
+    }
+
+    /// `tabs.create`: opens the tab in the requested (or focused) Ora window.
+    func webExtensionController(
+        _ controller: WKWebExtensionController,
+        openNewTabUsing configuration: WKWebExtension.TabConfiguration,
+        for extensionContext: WKWebExtensionContext,
+        completionHandler: @escaping ((any WKWebExtensionTab)?, (any Error)?) -> Void
     ) {
-        let extensionName = webExtension.displayName ?? "Unknown"
-        logger.debug("Received message from extension '\(extensionName)': \(String(describing: message))")
-
-        print("📩 Message from \(extensionName): \(message)")
-
-        if let dict = message as? [String: Any] {
-            let api = dict["api"] as? String ?? "<none>"
-            let method = dict["method"] as? String ?? "<none>"
-            print("[ExtMgr] route api=\(api) method=\(method)")
-        } else {
-            print("[ExtMgr] non-dict message received")
-        }
-
-        // Handle tab API messages
-        handleTabAPIMessage(message, from: context)
-
-        logger.debug("Message processing completed for extension '\(extensionName)'")
-    }
-
-    private func handleTabAPIMessage(_ message: Any, from context: WKWebExtensionContext) {
-        guard let dict = message as? [String: Any],
-              let api = dict["api"] as? String, api == "tabs",
-              let method = dict["method"] as? String,
-              let params = dict["params"] as? [String: Any]
-        else {
+        let window = (configuration.window as? ExtensionWindowWrapper) ?? orderedWindows.first
+        guard let tabManager = window?.tabManager else {
+            completionHandler(nil, Self.extensionError(code: 2, "No browser window is open."))
             return
         }
 
-        guard let tabManager else {
-            logger.error("TabManager not available for extension tab API")
-            return
-        }
-
-        Task { @MainActor in
-            switch method {
-            case "create":
-                handleTabsCreate(params: params, context: context)
-            case "remove":
-                handleTabsRemove(params: params, context: context)
-            case "update":
-                handleTabsUpdate(params: params, context: context)
-            case "query":
-                handleTabsQuery(params: params, context: context)
-            case "get":
-                handleTabsGet(params: params, context: context)
-            default:
-                logger.debug("Unknown tabs API method: \(method)")
-            }
-        }
-    }
-
-    @MainActor
-    private func handleTabsCreate(params: [String: Any], context: WKWebExtensionContext) {
-        guard let urlString = params["url"] as? String,
-              let url = URL(string: urlString),
-              let container = tabManager?.activeContainer
-        else {
-            return
-        }
-
-        let isPrivate = params["incognito"] as? Bool ?? false
-        let active = params["active"] as? Bool ?? true
-
-        // Create history and download managers if needed
-        let historyManager = HistoryManager(
-            modelContainer: tabManager!.modelContainer,
-            modelContext: tabManager!.modelContext
+        let historyManager = tabManager.activeTab?.historyManager ?? HistoryManager(
+            modelContainer: tabManager.modelContainer,
+            modelContext: tabManager.modelContext
         )
-        let downloadManager = DownloadManager(
-            modelContainer: tabManager!.modelContainer,
-            modelContext: tabManager!.modelContext
-        )
-
-        if active {
-            tabManager?.openTab(
+        var newTab: Tab?
+        if let url = configuration.url, url.host != nil {
+            newTab = tabManager.openTab(
                 url: url,
                 historyManager: historyManager,
-                downloadManager: downloadManager,
-                isPrivate: isPrivate
+                focusAfterOpening: configuration.shouldBeActive,
+                isPrivate: false,
+                loadSilently: true
             )
-        } else {
-            _ = tabManager?.addTab(
-                url: url,
-                container: container,
-                historyManager: historyManager,
-                downloadManager: downloadManager,
-                isPrivate: isPrivate
-            )
-        }
-    }
-
-    @MainActor
-    private func handleTabsRemove(params: [String: Any], context: WKWebExtensionContext) {
-        guard let tabIdStrings = params["tabIds"] as? [String] else { return }
-
-        for tabIdString in tabIdStrings {
-            if let tabId = UUID(uuidString: tabIdString),
-               let container = tabManager?.activeContainer,
-               let tab = container.tabs.first(where: { $0.id == tabId })
-            {
-                tabManager?.closeTab(tab: tab)
+        } else if let container = tabManager.activeContainer {
+            // `openTab` needs a host; `addTab` handles about:blank and friends (and always activates).
+            newTab = if let url = configuration.url {
+                tabManager.addTab(url: url, container: container, isPrivate: false)
+            } else {
+                tabManager.addTab(container: container, isPrivate: false)
             }
         }
-    }
-
-    @MainActor
-    private func handleTabsUpdate(params: [String: Any], context: WKWebExtensionContext) {
-        guard let tabIdString = params["tabId"] as? String,
-              let tabId = UUID(uuidString: tabIdString),
-              let container = tabManager?.activeContainer,
-              let tab = container.tabs.first(where: { $0.id == tabId }) else { return }
-
-        // Update tab properties
-        if let urlString = params["url"] as? String, let url = URL(string: urlString) {
-            tab.url = url
-            tab.webView.load(URLRequest(url: url))
+        if let newTab, configuration.shouldBePinned {
+            tabManager.togglePinTab(newTab)
         }
+        completionHandler(newTab.flatMap(tabWrapper(for:)), nil)
     }
 
-    @MainActor
-    private func handleTabsQuery(params: [String: Any], context: WKWebExtensionContext) {
-        // Diagnostics: enumerate all containers and tabs
-        guard let tm = tabManager else {
-            print("[ExtMgr] tabs.query: tabManager is nil")
+    func webExtensionController(
+        _ controller: WKWebExtensionController,
+        promptForPermissions permissions: Set<WKWebExtension.Permission>,
+        in tab: (any WKWebExtensionTab)?,
+        for extensionContext: WKWebExtensionContext,
+        completionHandler: @escaping (Set<WKWebExtension.Permission>, Date?) -> Void
+    ) {
+        // No permission UI yet; grant like the install-time policy does.
+        completionHandler(permissions, nil)
+    }
+
+    func webExtensionController(
+        _ controller: WKWebExtensionController,
+        promptForPermissionToAccess urls: Set<URL>,
+        in tab: (any WKWebExtensionTab)?,
+        for extensionContext: WKWebExtensionContext,
+        completionHandler: @escaping (Set<URL>, Date?) -> Void
+    ) {
+        completionHandler(urls, nil)
+    }
+
+    func webExtensionController(
+        _ controller: WKWebExtensionController,
+        promptForPermissionMatchPatterns matchPatterns: Set<WKWebExtension.MatchPattern>,
+        in tab: (any WKWebExtensionTab)?,
+        for extensionContext: WKWebExtensionContext,
+        completionHandler: @escaping (Set<WKWebExtension.MatchPattern>, Date?) -> Void
+    ) {
+        completionHandler(matchPatterns, nil)
+    }
+
+    /// Icon, label or enabled state changed: refresh the toolbar buttons.
+    func webExtensionController(
+        _ controller: WKWebExtensionController,
+        didUpdate action: WKWebExtension.Action,
+        forExtensionContext context: WKWebExtensionContext
+    ) {
+        objectWillChange.send()
+    }
+
+    /// Shows the action popup under the toolbar button that triggered it.
+    func webExtensionController(
+        _ controller: WKWebExtensionController,
+        presentActionPopup action: WKWebExtension.Action,
+        for context: WKWebExtensionContext,
+        completionHandler: @escaping ((any Error)?) -> Void
+    ) {
+        guard let popover = action.popupPopover,
+              let anchor = popupAnchors[ObjectIdentifier(context)]?.view,
+              anchor.window != nil
+        else {
+            completionHandler(Self.extensionError(code: 3, "No toolbar button to anchor the popup to."))
             return
         }
-        let containers = tm.containers
-        print("[ExtMgr] tabs.query: containers=\(containers.count)")
-
-        var totalTabs = 0
-        for (ci, container) in containers.enumerated() {
-            print("[ExtMgr] container[\(ci)] id=\(container.id) tabs=\(container.tabs.count)")
-            for (ti, tab) in container.tabs.enumerated() {
-                totalTabs += 1
-                let wrapperId = tab.extensionTabWrapper?.id
-                let isActive = tm.isActive(tab)
-                print("  [ExtMgr] tab[\(ti)] uuid=\(tab.id) wrapperId=\(wrapperId ?? -1) active=\(isActive) url=\(tab.urlString)")
-            }
-        }
-        print("[ExtMgr] tabs.query: totalTabsEnumerated=\(totalTabs)")
-
-        // Maintain previous behavior (no reply), but log a brief summary for active container
-        if let active = tm.activeContainer {
-            print("[ExtMgr] tabs.query: activeContainerTabs=\(active.tabs.count)")
-        }
-    }
-
-    @MainActor
-    private func handleTabsGet(params: [String: Any], context: WKWebExtensionContext) {
-        guard let tabIdString = params["tabId"] as? String,
-              let tabId = UUID(uuidString: tabIdString),
-              let container = tabManager?.activeContainer,
-              let tab = container.tabs.first(where: { $0.id == tabId }) else { return }
-
-        let tabInfo: [String: Any] = [
-            "id": tab.id.uuidString,
-            "url": tab.urlString,
-            "title": tab.title,
-            "active": tabManager?.isActive(tab) ?? false
-        ]
-        // Note: Cannot send response back to extension via WKWebExtensionContext
-        logger.debug("Tab get result: \(tabInfo)")
+        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
+        completionHandler(nil)
     }
 }

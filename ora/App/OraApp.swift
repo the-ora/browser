@@ -77,6 +77,11 @@ struct OraApp: App {
     private let sharedModelContainer: ModelContainer? =
         try? ModelConfiguration.createOraContainer(isPrivate: false)
 
+    init() {
+        // Before any window builds its first page, so pages get the extension controller.
+        WebExtensionsBridge.start()
+    }
+
     var body: some Scene {
         WindowGroup(id: "normal") {
             OraRoot()

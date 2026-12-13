@@ -1,4 +1,5 @@
 import Foundation
+@preconcurrency import WebKit
 
 struct BrowserPageConfiguration {
     let userAgent: String?
@@ -12,6 +13,8 @@ struct BrowserPageConfiguration {
     let scriptMessageNames: [String]
     let userScripts: [BrowserUserScript]
     let privacySettings: SpacePrivacySettings
+    /// Attach the engine's web extension controller. Ignored for private profiles.
+    var allowsWebExtensions = false
 
     static func oraDefault(
         userScripts: [BrowserUserScript],
@@ -28,7 +31,8 @@ struct BrowserPageConfiguration {
             mediaPlaybackRequiresUserAction: false,
             scriptMessageNames: ["listener", "linkHover", "mediaEvent", "passwordManager"],
             userScripts: userScripts,
-            privacySettings: privacySettings
+            privacySettings: privacySettings,
+            allowsWebExtensions: true
         )
     }
 }
@@ -42,6 +46,16 @@ final class BrowserEngine {
     static let shared = BrowserEngine()
     private let profileCacheLock = NSLock()
     private var profileCache: [ProfileKey: BrowserEngineProfile] = [:]
+    /// Backing storage for `webExtensionController`; stored properties can't be availability-gated.
+    private var webExtensionControllerStorage: AnyObject?
+
+    /// Controller handed to every new non-private page whose configuration allows web extensions.
+    /// Pages created before it is set don't get it.
+    @available(macOS 15.4, *)
+    var webExtensionController: WKWebExtensionController? {
+        get { webExtensionControllerStorage as? WKWebExtensionController }
+        set { webExtensionControllerStorage = newValue }
+    }
 
     func makeProfile(identifier: UUID, isPrivate: Bool) -> BrowserEngineProfile {
         if isPrivate {
@@ -66,6 +80,14 @@ final class BrowserEngine {
         configuration: BrowserPageConfiguration,
         delegate: BrowserPageDelegate?
     ) -> BrowserPage {
-        BrowserPage(profile: profile, configuration: configuration, delegate: delegate)
+        // Private pages never see extensions: they would otherwise share the
+        // controller's state and could observe private browsing.
+        let usesExtensions = configuration.allowsWebExtensions && !profile.isPrivate
+        return BrowserPage(
+            profile: profile,
+            configuration: configuration,
+            delegate: delegate,
+            webExtensionController: usesExtensions ? webExtensionControllerStorage : nil
+        )
     }
 }

@@ -1,125 +1,130 @@
-//
-//  ExtensionTabWrapper.swift
-//  ora
-//
-//  Created by keni on 10/9/25.
-//
+import AppKit
 import WebKit
-import Foundation
-import AppKit  // For NSImage
 
+/// Exposes one tab with a live `BrowserPage` to web extensions.
+@available(macOS 15.4, *)
+@MainActor
+final class ExtensionTabWrapper: NSObject, WKWebExtensionTab {
+    private(set) weak var tab: Tab?
+    private unowned let manager: ExtensionManager
 
-class ExtensionTabWrapper: NSObject, WKWebExtensionTab {
-    weak var nativeTab: Tab?  // Weak to prevent cycles
-    let id: Int
-    
-    init(nativeTab: Tab, id: Int) {
-        self.nativeTab = nativeTab
-        self.id = id
-        print("[ExtTabWrapper] init wrapperId=\(id) tabId=\(nativeTab.id.uuidString) url=\(nativeTab.url.absoluteString)")
+    init(tab: Tab, manager: ExtensionManager) {
+        self.tab = tab
+        self.manager = manager
         super.init()
     }
-    
-    deinit {
-        print("[ExtTabWrapper] deinit wrapperId=\(id)")
+
+    private static func tabGoneError() -> NSError {
+        ExtensionManager.extensionError(code: 1, "The tab no longer exists.")
     }
-    
-//    // Required: Unique tab ID (manage via a counter in your app)
-//    var id: Int {
-//        get { self.id }  // Backing storage
-//        // Note: This is read-only in the protocol, so no setter needed
-//    }
-    
-    // Core bridging: Expose the webView for injection
+
+    func window(for context: WKWebExtensionContext) -> (any WKWebExtensionWindow)? {
+        manager.windowWrapper(containing: self)
+    }
+
+    func indexInWindow(for context: WKWebExtensionContext) -> Int {
+        guard let window = manager.windowWrapper(containing: self) else { return NSNotFound }
+        return manager.tabWrappers(in: window).firstIndex { $0 === self } ?? NSNotFound
+    }
+
     func webView(for context: WKWebExtensionContext) -> WKWebView? {
-        let extName = context.webExtension.displayName ?? "Unknown"
-        if let tab = nativeTab {
-            print("[ExtTabWrapper] webView(for:) wrapperId=\(id) tabId=\(tab.id.uuidString) ext=\(extName) url=\(tab.url.absoluteString)")
-            return tab.webView
-        } else {
-            print("[ExtTabWrapper] webView(for:) wrapperId=\(id) ext=\(extName) tab=nil")
-            return nil
-        }
+        tab?.browserPage?.webViewForWebExtensions
     }
-    
-    // Bridge loadURL: Translate to native method
-    func loadURL(_ url: URL, for context: WKWebExtensionContext, completionHandler: @escaping (Error?) -> Void) {
-        guard let nativeTab = nativeTab else {
-            completionHandler(NSError(domain: "ExtensionError", code: -1, userInfo: [NSLocalizedDescriptionKey: "Tab no longer exists"]))
-            return
-        }
-        print("[ExtTabWrapper] loadURL wrapperId=\(id) tabId=\(nativeTab.id.uuidString) target=\(url.absoluteString)")
-        // Check permissions
-        guard context.permissionStatus(for: .activeTab) == .grantedExplicitly else {
-            completionHandler(NSError(domain: "PermissionError", code: -2, userInfo: [NSLocalizedDescriptionKey: "No permission to load URL"]))
-            return
-        }
-        nativeTab.loadURL(url.absoluteString)
-        // Assuming loadURL is fire-and-forget; call completion with no error
-        // If Tab.loadURL supports a completion, use it: nativeTab.loadURL(url.absoluteString) { error in completionHandler(error) }
-        completionHandler(nil)
-    }
-    
-//    // Bridge snapshot: Forward to native helper
-//    func takeSnapshot(using options: WKWebExtension.SnapshotOptions?, for context: WKWebExtensionContext, completionHandler: @escaping (NSImage?, Error?) -> Void) {
-//        guard let nativeTab = nativeTab else {
-//            completionHandler(nil, NSError(domain: "ExtensionError", code: -1, userInfo: [NSLocalizedDescriptionKey: "Tab no longer exists"]))
-//            return
-//        }
-//        nativeTab.takeSnapshot { [weak self] image, error in
-//            // Optional: Permission/access check here if needed
-//            guard let self = self, self.nativeTab != nil else {
-//                completionHandler(nil, NSError(domain: "ExtensionError", code: -3, userInfo: [NSLocalizedDescriptionKey: "Tab invalidated during snapshot"]))
-//                return
-//            }
-//            completionHandler(image, error)
-//        }
-//    }
-    
-    // Bridge getters: Query native state
-    func url(for context: WKWebExtensionContext) -> URL? {
-        return nativeTab?.url
-    }
-    
+
     func title(for context: WKWebExtensionContext) -> String? {
-        return nativeTab?.title
+        tab?.title
     }
-    
-    // Required: Zoom factor (stub; delegate to native if available)
-    func zoomFactor(for context: WKWebExtensionContext) -> Double {
-        return 1.0  // Assume Tab has this; default to 1.0
+
+    func url(for context: WKWebExtensionContext) -> URL? {
+        tab?.currentPageURL ?? tab?.url
     }
-    
-    // Required: Set zoom (stub)
-    func setZoomFactor(_ zoomFactor: Double, for context: WKWebExtensionContext, completionHandler: @escaping (Error?) -> Void) {
-        guard let nativeTab = nativeTab, zoomFactor >= 0.1 && zoomFactor <= 5.0 else {
-            completionHandler(NSError(domain: "ExtensionError", code: -4, userInfo: [NSLocalizedDescriptionKey: "Invalid zoom or tab missing"]))
+
+    func isPinned(for context: WKWebExtensionContext) -> Bool {
+        tab?.type == .pinned
+    }
+
+    func isSelected(for context: WKWebExtensionContext) -> Bool {
+        guard let tab else { return false }
+        return tab.tabManager?.isActive(tab) ?? false
+    }
+
+    func isLoadingComplete(for context: WKWebExtensionContext) -> Bool {
+        !(tab?.browserPage?.isLoading ?? false)
+    }
+
+    func isPlayingAudio(for context: WKWebExtensionContext) -> Bool {
+        tab?.isPlayingMedia ?? false
+    }
+
+    func activate(for context: WKWebExtensionContext, completionHandler: @escaping (Error?) -> Void) {
+        guard let tab, let tabManager = tab.tabManager else {
+            completionHandler(Self.tabGoneError())
             return
         }
-        // Delegate to native: nativeTab.setZoomFactor(zoomFactor)
+        tabManager.activateTab(tab)
         completionHandler(nil)
     }
-    
-//    // Required: Execute script (stub; use WKWebView's evaluateJavaScript)
-//    func executeScript(_ script: WKWebExtension.Script, for context: WKWebExtensionContext, completionHandler: @escaping (Any?, Error?) -> Void) {
-//        guard let webView = webView(for: context) else {
-//            completionHandler(nil, NSError(domain: "ExtensionError", code: -5, userInfo: [NSLocalizedDescriptionKey: "No web view available"]))
-//            return
-//        }
-//        webView.evaluateJavaScript(script.source) { result, error in
-//            completionHandler(result, error)
-//        }
-//    }
-    
-    // Required: Reader mode (stubs; implement if your Tab supports it)
-    func setReaderModeActive(_ active: Bool, for context: WKWebExtensionContext, completionHandler: @escaping (Error?) -> Void) {
-        // Delegate to nativeTab.setReaderModeActive(active)
-        completionHandler(nil)  // Or handle error
+
+    func loadURL(_ url: URL, for context: WKWebExtensionContext, completionHandler: @escaping (Error?) -> Void) {
+        guard let page = tab?.browserPage else {
+            completionHandler(Self.tabGoneError())
+            return
+        }
+        page.load(URLRequest(url: url))
+        completionHandler(nil)
     }
-    
-    func isReaderModeAvailable(for context: WKWebExtensionContext) -> Bool {
-        return false
+
+    func reload(fromOrigin: Bool, for context: WKWebExtensionContext, completionHandler: @escaping (Error?) -> Void) {
+        guard let tab else {
+            completionHandler(Self.tabGoneError())
+            return
+        }
+        tab.reload()
+        completionHandler(nil)
     }
-    
-    // Add other required methods as needed (e.g., navigateBack, reload)...
+
+    func goBack(for context: WKWebExtensionContext, completionHandler: @escaping (Error?) -> Void) {
+        guard let tab else {
+            completionHandler(Self.tabGoneError())
+            return
+        }
+        tab.goBack()
+        completionHandler(nil)
+    }
+
+    func goForward(for context: WKWebExtensionContext, completionHandler: @escaping (Error?) -> Void) {
+        guard let tab else {
+            completionHandler(Self.tabGoneError())
+            return
+        }
+        tab.goForward()
+        completionHandler(nil)
+    }
+
+    func close(for context: WKWebExtensionContext, completionHandler: @escaping (Error?) -> Void) {
+        guard let tab, let tabManager = tab.tabManager else {
+            completionHandler(Self.tabGoneError())
+            return
+        }
+        tabManager.closeTab(tab: tab)
+        completionHandler(nil)
+    }
+
+    func takeSnapshot(
+        using configuration: WKSnapshotConfiguration,
+        for context: WKWebExtensionContext,
+        completionHandler: @escaping (NSImage?, Error?) -> Void
+    ) {
+        guard let tab else {
+            completionHandler(nil, Self.tabGoneError())
+            return
+        }
+        let rect: CGRect? = configuration.rect.isNull || configuration.rect.isEmpty ? nil : configuration.rect
+        let snapshot = BrowserSnapshotConfiguration(rect: rect, afterScreenUpdates: configuration.afterScreenUpdates)
+        tab.takeSnapshot(configuration: snapshot, completion: completionHandler)
+    }
+
+    func shouldGrantPermissionsOnUserGesture(for context: WKWebExtensionContext) -> Bool {
+        true
+    }
 }

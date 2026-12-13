@@ -232,6 +232,7 @@ class Tab: ObservableObject, Identifiable {
         self.isWebViewReady = false
         self.setupBrowserPageDelegate(for: page)
         self.syncBackgroundColorFromHex()
+        WebExtensionsBridge.tabDidCreatePage(self)
         // Load after a short delay to ensure layout
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) {
             let url = if self.type != .normal {
@@ -264,6 +265,9 @@ class Tab: ObservableObject, Identifiable {
         """
         page.evaluateJavaScript(js) { [weak self] _, _ in
             page.closeMediaPresentations {
+                if let self, self.browserPage === page {
+                    WebExtensionsBridge.tabWillTearDownPage(self)
+                }
                 page.teardown()
                 if self?.browserPage === page {
                     self?.browserPage = nil
@@ -303,6 +307,9 @@ class Tab: ObservableObject, Identifiable {
     }
 
     func destroyWebView() {
+        if browserPage != nil {
+            WebExtensionsBridge.tabWillTearDownPage(self)
+        }
         browserPage?.teardown()
         browserPage = nil
         pageDelegate = nil

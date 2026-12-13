@@ -100,6 +100,7 @@ final class TabBrowserPageDelegate: BrowserPageDelegate {
             progressResetWorkItem = workItem
             DispatchQueue.main.asyncAfter(deadline: .now() + 3.0, execute: workItem)
         }
+        WebExtensionsBridge.tabDidChangeProperties(tab)
     }
 
     func browserPage(_ page: BrowserPage, didFailNavigationWith error: Error, failingURL: URL?) {

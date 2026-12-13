@@ -1,194 +1,180 @@
+import AppKit
 import SwiftUI
-
-@Observable
-class ExtensionViewModel {
-    var directories: [URL] = []
-    var isInstalled = false
-}
+import UniformTypeIdentifiers
+import WebKit
 
 struct ExtensionsSettingsView: View {
-    @State private var viewModel = ExtensionViewModel()
-    @State private var isImporting = false
-    @State private var extensionsDir: URL?
+    var body: some View {
+        if #available(macOS 15.4, *) {
+            InstalledExtensionsSettings()
+        } else {
+            SettingsSection {
+                SettingsCard(
+                    header: "Extensions",
+                    description: "Web extensions require macOS 15.4 or later."
+                ) {
+                    EmptyView()
+                }
+            }
+        }
+    }
+}
+
+@available(macOS 15.4, *)
+private struct InstalledExtensionsSettings: View {
+    @ObservedObject private var manager = ExtensionManager.shared
+    @State private var errorMessage: String?
+    @State private var isInstalling = false
+    @State private var pendingUninstall: InstalledWebExtension?
+
+    private var failedDirectories: [URL] {
+        manager.loadFailures.keys.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            Text("Manage Extensions")
-                .font(.title)
-                .fontWeight(.semibold)
-                .padding(.top, 20)
-
-            if let dir = extensionsDir {
-                Text("Extensions Directory: \(dir.path)")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.leading)
-            }
-
-            Button("Import Extension Zip") {
-                isImporting = true
-                Task {
-                    await importAndExtractZip()
-                }
-            }
-
-            Divider()
-
-            Text("Installed Extensions:")
-                .font(.headline)
-
-            ScrollView {
-                VStack(spacing: 10) {
-                    ForEach(viewModel.directories, id: \.path) { dir in
-                        HStack {
-                            Text(dir.lastPathComponent)
-                            Spacer()
-                            Button("Install") {
-                                Task {
-                                    await ExtensionManager.shared.installExtension(from: dir)
-                                }
-                            }
-                            .buttonStyle(.bordered)
-                            if let extensionToUninstall = ExtensionManager.shared.extensionMap[dir] {
-                                Button("Delete") {
-                                    ExtensionManager.shared.uninstallExtension(extensionToUninstall)
-                                    // Remove the directory
-                                    try? FileManager.default.removeItem(at: dir)
-                                    // Reload directories
-                                    loadExtensionDirectories()
-                                }
-                                .buttonStyle(.bordered)
-                                .foregroundColor(.red)
-                            }
-                        }
-                        .padding(.horizontal)
+        SettingsSection {
+            SettingsCard(
+                header: "Install",
+                description: "Install an unpacked extension folder (containing manifest.json) or a .zip/.xpi archive. "
+                    + "Extensions get every permission they request and run in all non-private windows."
+            ) {
+                HStack(spacing: 8) {
+                    Button("Install from Folder…") {
+                        chooseAndInstall(folders: true)
+                    }
+                    Button("Install from Archive…") {
+                        chooseAndInstall(folders: false)
+                    }
+                    if isInstalling {
+                        ProgressView()
+                            .controlSize(.small)
                     }
                 }
-            }
-            .frame(height: 200)
-        }
-        .padding()
-        .onAppear {
-            setupExtensionsDirectory()
-            loadExtensionDirectories()
-        }
-        .onChange(of: viewModel.isInstalled) { _, _ in
-            loadExtensionDirectories()
-        }
-    }
+                .disabled(isInstalling)
 
-    private func setupExtensionsDirectory() {
-        let supportDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        extensionsDir = supportDir.appendingPathComponent("extensions")
-        if !FileManager.default.fileExists(atPath: extensionsDir!.path) {
-            try? FileManager.default.createDirectory(at: extensionsDir!, withIntermediateDirectories: true)
-        }
-    }
-
-    private func loadExtensionDirectories() {
-        guard let dir = extensionsDir else { return }
-        do {
-            let contents = try FileManager.default.contentsOfDirectory(
-                at: dir,
-                includingPropertiesForKeys: [.isDirectoryKey]
-            )
-            viewModel.directories = contents.filter { url in
-                var isDir: ObjCBool = false
-                FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
-                return isDir.boolValue
-            }
-        } catch {
-            print("Failed to load directories: \(error)")
-        }
-    }
-
-    private func importAndExtractZip() async {
-        // Use NSOpenPanel to let the user select a ZIP file
-        let openPanel = NSOpenPanel()
-        openPanel.allowedContentTypes = [.zip]
-        openPanel.canChooseFiles = true
-        openPanel.canChooseDirectories = false
-
-        guard openPanel.runModal() == .OK, let zipURL = openPanel.urls.first else {
-            print("No file selected or user canceled.")
-            return
-        }
-
-        guard let destDir = extensionsDir else { return }
-
-        // Create a subfolder named after the zip file (without .zip)
-        let zipName = zipURL.deletingPathExtension().lastPathComponent
-        let extractDir = destDir.appendingPathComponent(zipName)
-        if !FileManager.default.fileExists(atPath: extractDir.path) {
-            try? FileManager.default.createDirectory(at: extractDir, withIntermediateDirectories: true)
-        }
-
-        // Copy zip to temp location inside extractDir
-        let tempZipURL = extractDir.appendingPathComponent("temp.zip")
-        do {
-            try FileManager.default.copyItem(at: zipURL, to: tempZipURL)
-        } catch {
-            print("Failed to copy zip: \(error)")
-            return
-        }
-
-        // Extract using Process
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
-        process.arguments = ["-o", tempZipURL.path, "-d", extractDir.path]
-
-        do {
-            try process.run()
-            process.waitUntilExit()
-
-            if process.terminationStatus == 0 {
-                print("Extraction successful")
-
-                // Delete temp.zip
-                try? FileManager.default.removeItem(at: tempZipURL)
-
-                // Flattens extension folder structure.
-                flattenDir(from: extractDir, to: zipName)
-
-                // Remove __MACOSX (macOS metadata) if it exists
-                cleanUp(extractDir)
-
-                // Reload as needed
-                loadExtensionDirectories()
-            } else {
-                print("Extraction failed")
-            }
-        } catch {
-            print("Failed to extract: \(error)")
-        }
-    }
-
-    func flattenDir(from extractDir: URL, to zipName: String) {
-        // Move contents of extractDir/zipName to extractDir
-        let nestedDir = extractDir.appendingPathComponent(zipName)
-        if FileManager.default.fileExists(atPath: nestedDir.path) {
-            do {
-                let contents = try FileManager.default.contentsOfDirectory(
-                    at: nestedDir,
-                    includingPropertiesForKeys: nil
-                )
-                for item in contents {
-                    let destinationURL = extractDir.appendingPathComponent(item.lastPathComponent)
-                    try? FileManager.default.moveItem(at: item, to: destinationURL)
+                if let errorMessage {
+                    Text(errorMessage)
+                        .font(.caption)
+                        .foregroundStyle(.red)
                 }
+            }
 
-                // Remove the nested folder after moving
-                try? FileManager.default.removeItem(at: nestedDir)
-            } catch {
-                print("Error moving nested contents: \(error)")
+            SettingsCard(header: "Installed Extensions") {
+                if manager.installedExtensions.isEmpty, failedDirectories.isEmpty {
+                    Text("No extensions installed.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(manager.installedExtensions) { installed in
+                    installedRow(installed)
+                }
+                ForEach(failedDirectories, id: \.self) { directory in
+                    failedRow(directory)
+                }
+            }
+
+            Text("Extensions folder: \(manager.storage.rootDirectory.path)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+        }
+        .alert(
+            "Remove \(pendingUninstall?.displayName ?? "extension")?",
+            isPresented: Binding(
+                get: { pendingUninstall != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        pendingUninstall = nil
+                    }
+                }
+            )
+        ) {
+            Button("Remove", role: .destructive) {
+                if let pendingUninstall {
+                    manager.uninstall(pendingUninstall)
+                }
+                pendingUninstall = nil
+            }
+            Button("Cancel", role: .cancel) {
+                pendingUninstall = nil
+            }
+        } message: {
+            Text("The extension and its files are deleted.")
+        }
+    }
+
+    private func installedRow(_ installed: InstalledWebExtension) -> some View {
+        HStack(spacing: 10) {
+            if let icon = installed.webExtension.icon(for: NSSize(width: 24, height: 24)) {
+                Image(nsImage: icon)
+                    .resizable()
+                    .frame(width: 24, height: 24)
+            } else {
+                Image(systemName: "puzzlepiece.extension")
+                    .frame(width: 24, height: 24)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(installed.displayName)
+                if let summary = installed.webExtension.displayDescription, !summary.isEmpty {
+                    Text(summary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer()
+            if let version = installed.webExtension.version {
+                Text(version)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Button("Remove") {
+                pendingUninstall = installed
             }
         }
     }
 
-    func cleanUp(_ extractDir: URL) {
-        let macosxDir = extractDir.appendingPathComponent("__MACOSX")
-        if FileManager.default.fileExists(atPath: macosxDir.path) {
-            try? FileManager.default.removeItem(at: macosxDir)
+    private func failedRow(_ directory: URL) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle")
+                .foregroundStyle(.orange)
+                .frame(width: 24, height: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(directory.lastPathComponent)
+                Text(manager.loadFailures[directory] ?? "Failed to load.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            Spacer()
+            Button("Remove") {
+                manager.removeFailedDirectory(directory)
+            }
+        }
+    }
+
+    private func chooseAndInstall(folders: Bool) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = folders
+        panel.canChooseFiles = !folders
+        panel.allowsMultipleSelection = false
+        if !folders {
+            panel.allowedContentTypes = [.zip, UTType(filenameExtension: "xpi") ?? .zip]
+        }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        errorMessage = nil
+        isInstalling = true
+        Task {
+            do {
+                if folders {
+                    try await manager.installFolder(url)
+                } else {
+                    try await manager.installArchive(url)
+                }
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+            isInstalling = false
         }
     }
 }

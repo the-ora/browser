@@ -477,6 +477,7 @@ class TabManager: ObservableObject {
         togglePiP(tab, activeTab, oldTabIsClosing: previousTabIsClosing)
 
         // Activate the tab
+        let previousTab = activeTab
         activeTab?.maybeIsActive = false
         activeTab = tab
         activeTab?.maybeIsActive = true
@@ -499,6 +500,7 @@ class TabManager: ObservableObject {
                 isPrivate: tab.isPrivate
             )
         }
+        WebExtensionsBridge.tabDidActivate(tab, previous: previousTab)
         tab.updateHeaderColor()
         try? modelContext.save()
     }
