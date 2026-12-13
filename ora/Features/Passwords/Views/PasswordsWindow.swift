@@ -130,8 +130,10 @@ private struct PasswordsWindowView: View {
                         .textFieldStyle(.roundedBorder)
 
                     if filteredEntries.isEmpty {
-                        emptyState(message: searchText
-                            .isEmpty ? "No saved passwords yet." : "No saved passwords match that search.")
+                        emptyState(
+                            message: searchText
+                                .isEmpty ? "No saved passwords yet." : "No saved passwords match that search."
+                        )
                     } else {
                         passwordsTable
                     }
@@ -162,7 +164,11 @@ private struct PasswordsWindowView: View {
         }
         .alert("Delete saved password?", isPresented: Binding(
             get: { pendingDelete != nil },
-            set: { if !$0 { pendingDelete = nil } }
+            set: {
+                if !$0 {
+                    pendingDelete = nil
+                }
+            }
         )) {
             Button("Delete", role: .destructive) {
                 if let pendingDelete {

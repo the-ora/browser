@@ -215,8 +215,11 @@ final class TabBrowserPageDelegate: BrowserPageDelegate {
                 afterScreenUpdates: false
             )
         ) { [weak self] image, error in
-            guard let self, let image, error == nil else { return }
-            guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+            guard let self, let image, error == nil, let cgImage = image.cgImage(
+                forProposedRect: nil,
+                context: nil,
+                hints: nil
+            ) else { return }
 
             let color = self.extractDominantColor(from: cgImage) ?? .black
             DispatchQueue.main.async {

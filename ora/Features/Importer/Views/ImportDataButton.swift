@@ -62,26 +62,25 @@ struct ImportDataButton: View {
                     if result.favs
                         .contains(
                             tab.parentID
-                        )
+                        ),
+                       let url = URL(
+                           string: tab.urlString
+                       )
                     {
-                        if let url = URL(
-                            string: tab.urlString
-                        ) {
-                            let newTab =
-                                tabManager
-                                    .addTab(
-                                        title: tab.title,
-                                        url: url,
-                                        container: container,
-                                        historyManager: historyManager,
-                                        downloadManager: downloadManager,
-                                        isPrivate: privacyMode.isPrivate
-                                    )
+                        let newTab =
                             tabManager
-                                .toggleFavTab(
-                                    newTab
+                                .addTab(
+                                    title: tab.title,
+                                    url: url,
+                                    container: container,
+                                    historyManager: historyManager,
+                                    downloadManager: downloadManager,
+                                    isPrivate: privacyMode.isPrivate
                                 )
-                        }
+                        tabManager
+                            .toggleFavTab(
+                                newTab
+                            )
                     }
                 }
             }
