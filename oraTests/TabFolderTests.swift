@@ -51,8 +51,8 @@ struct TabFolderTests {
     }
 
     private func makeTab(type: TabType, order: Int) throws -> Tab {
-        let tab = Tab(
-            url: try #require(URL(string: "https://example.com/\(UUID().uuidString)")),
+        let tab = try Tab(
+            url: #require(URL(string: "https://example.com/\(UUID().uuidString)")),
             title: "Tab",
             container: space,
             type: type,
