@@ -247,6 +247,9 @@ class Tab: ObservableObject, Identifiable {
         }
     }
 
+    /// How long closing a tab waits for its page to pause media before tearing it down anyway.
+    static let stopMediaTimeout: TimeInterval = 1
+
     func stopMedia(completed: @escaping () -> Void) {
         guard let page = browserPage else {
             completed()
@@ -265,18 +268,25 @@ class Tab: ObservableObject, Identifiable {
             } catch (e) {}
         });
         """
-        page.evaluateJavaScript(js) { [weak self] _, _ in
-            page.closeMediaPresentations {
-                if let self, self.browserPage === page {
-                    WebExtensionsBridge.tabWillTearDownPage(self)
-                }
-                page.teardown()
-                if self?.browserPage === page {
-                    self?.browserPage = nil
-                    self?.pageDelegate = nil
-                }
-                completed()
+        // A hung page never answers the script, and the tab would never close.
+        // Tear it down anyway after a short wait; whichever comes first wins.
+        var isFinished = false
+        let finish = { [weak self] in
+            guard !isFinished else { return }
+            isFinished = true
+            if let self, self.browserPage === page {
+                WebExtensionsBridge.tabWillTearDownPage(self)
             }
+            page.teardown()
+            if self?.browserPage === page {
+                self?.browserPage = nil
+                self?.pageDelegate = nil
+            }
+            completed()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.stopMediaTimeout, execute: finish)
+        page.evaluateJavaScript(js) { _, _ in
+            page.closeMediaPresentations(completion: finish)
         }
     }
 
