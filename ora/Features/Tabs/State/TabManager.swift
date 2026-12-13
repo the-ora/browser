@@ -96,6 +96,16 @@ class TabManager: ObservableObject {
 
         // Start automatic cleanup timer (every minute)
         startCleanupTimer()
+
+        // Pages are not torn down when Ora quits, so their Web Inspector
+        // state is saved here (the-ora/browser#176).
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.rememberDevToolsStates() }
+        }
     }
 
     // MARK: - Public API's
@@ -562,6 +572,15 @@ class TabManager: ObservableObject {
     }
 
     /// Start the automatic cleanup timer
+    func rememberDevToolsStates() {
+        for container in fetchContainers() {
+            for tab in container.tabs {
+                tab.rememberDevToolsState()
+            }
+        }
+        try? modelContext.save()
+    }
+
     private func startCleanupTimer() {
         cleanupTimer = Timer.scheduledTimer(withTimeInterval: 60.0, repeats: true) { [weak self] _ in
             DispatchQueue.main.async {
