@@ -15,7 +15,9 @@ struct GlobalMediaPlayer: View {
             guard let activeId else { return true }
             return session.tabID != activeId
         }
-        if isHovered { return Array(visible.prefix(4)) }
+        if isHovered {
+            return Array(visible.prefix(4))
+        }
         return Array(visible.prefix(1))
     }
 
@@ -124,8 +126,9 @@ private struct MediaPlayerCard: View {
                 Button {
                     withAnimation(.easeOut(duration: 0.15)) { showVolume.toggle() }
                 } label: {
-                    Image(systemName: media
-                        .volume(of: session.tabID) <= 0.001 ? "speaker.slash.fill" : "speaker.wave.2.fill"
+                    Image(
+                        systemName: media
+                            .volume(of: session.tabID) <= 0.001 ? "speaker.slash.fill" : "speaker.wave.2.fill"
                     )
                     .font(.system(size: 12, weight: .semibold))
                 }

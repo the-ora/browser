@@ -44,6 +44,7 @@ xcodegen
 
 - `lefthook` installs the project hooks during setup.
 - Pre-commit hooks run `swiftformat` and `swiftlint` on staged Swift files.
+- CI checks formatting with SwiftFormat 0.64.8 (pinned in `.github/workflows/build-and-test.yml`). Other versions can format differently, so use that version locally if CI disagrees with your hook.
 - Pre-push runs a debug build through `./scripts/xcbuild-debug.sh`.
 - Prefer existing patterns and project structure over introducing new abstractions without a clear need.
 - The current deployment target is macOS 15. Use availability checks if a change depends on newer APIs.

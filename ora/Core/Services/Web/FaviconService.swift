@@ -210,11 +210,7 @@ extension NSImage {
         guard let filter = CIFilter(
             name: "CIAreaAverage",
             parameters: [kCIInputImageKey: inputImage, kCIInputExtentKey: extentVector]
-        ) else {
-            return NSColor.gray
-        }
-
-        guard let outputImage = filter.outputImage else {
+        ), let outputImage = filter.outputImage else {
             return NSColor.gray
         }
 
