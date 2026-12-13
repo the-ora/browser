@@ -26,6 +26,8 @@ struct BrowserWebContentView: View {
                 )
             }
 
+            ResponsiveModeBar(tab: tab)
+
             ZStack {
                 // Recently used tabs stay attached under the active one
                 // (hidden, not clickable), so switching back to them shows
@@ -55,6 +57,7 @@ struct BrowserWebContentView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: appState.isURLBarEditing)
+        .responsiveModeCommands(tab: tab)
     }
 
     private var layerTabs: [Tab] {
@@ -88,7 +91,8 @@ struct BrowserTabLayer: View {
                 )
                 .id(tab.id)
             } else if let page = tab.browserPage {
-                BrowserPageView(page: page, isActive: isActive).id(tab.id)
+                ResponsivePageFrame(tabID: tab.id, page: page) { BrowserPageView(page: page, isActive: isActive) }
+                    .id(tab.id)
                     .overlay(alignment: .topLeading) {
                         if let triggerState = tab.passwordTriggerOverlayState {
                             PasswordAutofillTriggerView(overlay: triggerState, tab: tab)
