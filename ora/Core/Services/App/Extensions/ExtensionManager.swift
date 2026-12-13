@@ -41,7 +41,8 @@ final class ExtensionManager: NSObject, ObservableObject {
 
     let controller: WKWebExtensionController
     let storage: ExtensionStorage
-    private let grantStore = ExtensionGrantStore()
+    private let grantStore: ExtensionGrantStore
+    private let defaults: UserDefaults
 
     @Published private(set) var installedExtensions: [InstalledWebExtension] = []
     /// Folder names of installed extensions the user turned off. They stay
@@ -71,11 +72,18 @@ final class ExtensionManager: NSObject, ObservableObject {
 
     private static let disabledDefaultsKey = "extensions.disabledDirectoryNames"
 
-    init(storage: ExtensionStorage = .default) {
-        // Persistent, shared storage: extension data survives relaunches.
-        controller = WKWebExtensionController(configuration: .default())
+    /// - Parameter configuration: Defaults to persistent, shared storage, so
+    ///   extension data survives relaunches.
+    init(
+        storage: ExtensionStorage = .default,
+        defaults: UserDefaults = .standard,
+        configuration: WKWebExtensionController.Configuration = .default()
+    ) {
+        controller = WKWebExtensionController(configuration: configuration)
         self.storage = storage
-        disabledDirectoryNames = Set(UserDefaults.standard.stringArray(forKey: Self.disabledDefaultsKey) ?? [])
+        self.defaults = defaults
+        grantStore = ExtensionGrantStore(defaults: defaults)
+        disabledDirectoryNames = Set(defaults.stringArray(forKey: Self.disabledDefaultsKey) ?? [])
         super.init()
         controller.delegate = self
         keyWindowObserver = NotificationCenter.default.addObserver(
@@ -93,12 +101,14 @@ final class ExtensionManager: NSObject, ObservableObject {
     // MARK: - Installed extensions
 
     /// Loads every folder in the extensions directory. Runs once per launch.
-    func loadInstalledExtensions() {
-        guard !hasLoadedInstalledExtensions else { return }
+    /// - Returns: The loading task, or nil when loading already started.
+    @discardableResult
+    func loadInstalledExtensions() -> Task<Void, Never>? {
+        guard !hasLoadedInstalledExtensions else { return nil }
         hasLoadedInstalledExtensions = true
         let directories = storage.installedDirectories()
         // One at a time, in folder order, so toolbar buttons keep a stable order.
-        Task {
+        return Task {
             for directory in directories {
                 await load(from: directory)
             }
@@ -152,7 +162,7 @@ final class ExtensionManager: NSObject, ObservableObject {
     }
 
     private func saveDisabledDirectoryNames() {
-        UserDefaults.standard.set(disabledDirectoryNames.sorted(), forKey: Self.disabledDefaultsKey)
+        defaults.set(disabledDirectoryNames.sorted(), forKey: Self.disabledDefaultsKey)
     }
 
     private func start(_ context: WKWebExtensionContext) async throws {

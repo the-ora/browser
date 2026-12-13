@@ -1,6 +1,7 @@
 import Foundation
 @testable import Ora
 import Testing
+import WebKit
 
 struct ExtensionWindowOrderingTests {
     @Test func focusedWindowComesFirstAndTheRestKeepTheirOrder() {
@@ -360,5 +361,107 @@ struct ExtensionPatternCoverageTests {
     @Test func duplicatesCollapseToOne() {
         let cover = ExtensionPatternCoverage.minimalCover(["a.test", "a.test"], covers: covers)
         #expect(cover == ["a.test"])
+    }
+}
+
+/// Runs a real `WKWebExtensionController` with in-memory storage and its own
+/// defaults, so nothing touches the app's extensions or settings.
+@MainActor
+struct ExtensionManagerLoadingTests {
+    @Test func overlappingSitesAreGrantedOnce() async throws {
+        guard #available(macOS 15.4, *) else { return }
+        try await ExtensionManagerLoadingChecks().overlappingSitesAreGrantedOnce()
+    }
+
+    @Test func turningOffUnloadsAndStaysOffAfterRelaunch() async throws {
+        guard #available(macOS 15.4, *) else { return }
+        try await ExtensionManagerLoadingChecks().turningOffUnloadsAndStaysOffAfterRelaunch()
+    }
+}
+
+@available(macOS 15.4, *)
+@MainActor
+private struct ExtensionManagerLoadingChecks {
+    private struct Fixture {
+        let root: URL
+        let suite: String
+        let defaults: UserDefaults
+
+        @MainActor
+        func makeManager() -> ExtensionManager {
+            ExtensionManager(
+                storage: ExtensionStorage(rootDirectory: root),
+                defaults: defaults,
+                configuration: .nonPersistent()
+            )
+        }
+
+        func cleanUp() {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: root)
+        }
+    }
+
+    /// One extension whose content-script sites overlap its host permission,
+    /// the way most real manifests do.
+    private func makeFixture() throws -> Fixture {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("ora-ext-\(UUID().uuidString)")
+        let folder = root.appendingPathComponent("overlapping")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let manifest = """
+        {
+          "manifest_version": 3,
+          "name": "Overlapping",
+          "version": "1.0",
+          "host_permissions": ["*://*.example.com/*"],
+          "content_scripts": [{ "matches": ["*://example.com/*", "*://www.example.com/*"], "js": ["content.js"] }]
+        }
+        """
+        try Data(manifest.utf8).write(to: folder.appendingPathComponent("manifest.json"))
+        try Data("void 0;".utf8).write(to: folder.appendingPathComponent("content.js"))
+        let suite = "ora-extension-manager-tests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        return Fixture(root: root, suite: suite, defaults: defaults)
+    }
+
+    private func grantedPatterns(_ installed: InstalledWebExtension) -> [String] {
+        installed.context.grantedPermissionMatchPatterns.keys.map(\.string).sorted()
+    }
+
+    func overlappingSitesAreGrantedOnce() async throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanUp() }
+        let manager = fixture.makeManager()
+        await manager.loadInstalledExtensions()?.value
+
+        let installed = try #require(manager.installedExtensions.first)
+        #expect(manager.loadFailures.isEmpty)
+        #expect(grantedPatterns(installed) == ["*://*.example.com/*"])
+        #expect(manager.controller.extensionContexts.contains(installed.context))
+    }
+
+    func turningOffUnloadsAndStaysOffAfterRelaunch() async throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanUp() }
+        let manager = fixture.makeManager()
+        await manager.loadInstalledExtensions()?.value
+        let installed = try #require(manager.installedExtensions.first)
+
+        await manager.setEnabled(false, for: installed)
+        #expect(!manager.isEnabled(installed))
+        #expect(manager.enabledExtensions.isEmpty)
+        #expect(manager.controller.extensionContexts.isEmpty)
+        #expect(manager.installedExtensions.count == 1)
+
+        let relaunched = fixture.makeManager()
+        await relaunched.loadInstalledExtensions()?.value
+        let again = try #require(relaunched.installedExtensions.first)
+        #expect(!relaunched.isEnabled(again))
+        #expect(relaunched.controller.extensionContexts.isEmpty)
+
+        await relaunched.setEnabled(true, for: again)
+        #expect(relaunched.isEnabled(again))
+        #expect(relaunched.controller.extensionContexts.contains(again.context))
+        #expect(grantedPatterns(again) == ["*://*.example.com/*"])
     }
 }
