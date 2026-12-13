@@ -60,6 +60,8 @@ struct ContainerView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         if !privacyMode.isPrivate {
                             PinnedTabsList(
+                                container: container,
+                                folders: container.sortedFolders,
                                 tabs: pinnedTabs,
                                 draggedItem: $draggedItem,
                                 onDrag: dragTab,
@@ -100,10 +102,9 @@ struct ContainerView: View {
             .filter { $0.type == .fav }
     }
 
+    /// Pinned tabs outside folders; folders list their own.
     private var pinnedTabs: [Tab] {
-        return container.tabs
-            .sorted(by: { $0.order > $1.order })
-            .filter { $0.type == .pinned }
+        container.pinnedTabs(in: nil)
     }
 
     private var normalTabs: [Tab] {

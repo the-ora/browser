@@ -40,6 +40,9 @@ private struct ClosedTabSnapshot {
 class TabManager: ObservableObject {
     @Published var activeContainer: TabContainer?
     @Published var activeTab: Tab?
+    /// Folder whose name the sidebar edits right away (a new folder), so a
+    /// folder made from a tab's context menu can be named in place.
+    @Published var folderBeingRenamed: UUID?
     let modelContainer: ModelContainer
     let modelContext: ModelContext
     let mediaController: MediaController
@@ -133,6 +136,7 @@ class TabManager: ObservableObject {
         if tab.type == .pinned {
             tab.type = .normal
             tab.savedURL = nil
+            tab.folder = nil
         } else {
             tab.type = .pinned
             tab.savedURL = tab.url
@@ -142,6 +146,8 @@ class TabManager: ObservableObject {
     }
 
     func toggleFavTab(_ tab: Tab) {
+        // Folders only hold pinned tabs.
+        tab.folder = nil
         if tab.type == .fav {
             tab.type = .normal
             tab.savedURL = nil
@@ -156,7 +162,52 @@ class TabManager: ObservableObject {
     // MARK: - Container Public API's
 
     func moveTabToContainer(_ tab: Tab, toContainer: TabContainer) {
+        // Its folder belongs to the space it leaves.
+        tab.folder = nil
         tab.container = toContainer
+        try? modelContext.save()
+    }
+
+    // MARK: - Folder Public API's
+
+    /// Adds a folder to the Pinned section, with `tab` in it if given.
+    @discardableResult
+    func createFolder(in container: TabContainer, with tab: Tab? = nil) -> Folder {
+        let folder = container.addFolder(named: "New Folder")
+        if let tab {
+            container.moveTab(tab, into: folder)
+        }
+        try? modelContext.save()
+        folderBeingRenamed = folder.id
+        return folder
+    }
+
+    func renameFolder(_ folder: Folder, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            folder.name = trimmed
+            try? modelContext.save()
+        }
+    }
+
+    func toggleFolder(_ folder: Folder) {
+        folder.isOpened.toggle()
+        try? modelContext.save()
+    }
+
+    /// Deletes the folder only: its tabs go back to the Pinned section.
+    func deleteFolder(_ folder: Folder) {
+        folder.container.deleteFolder(folder)
+        try? modelContext.save()
+    }
+
+    func moveTab(_ tab: Tab, to folder: Folder) {
+        tab.container.moveTab(tab, into: folder)
+        try? modelContext.save()
+    }
+
+    func removeTabFromFolder(_ tab: Tab) {
+        tab.container.removeTabFromFolder(tab)
         try? modelContext.save()
     }
 
@@ -598,9 +649,8 @@ class TabManager: ObservableObject {
             .filter { $0.type == .fav }
             .sorted(by: { $0.order > $1.order })
 
-        let pinnedTabs = container.tabs
-            .filter { $0.type == .pinned }
-            .sorted(by: { $0.order > $1.order })
+        // Tabs in collapsed folders are hidden, so they are skipped.
+        let pinnedTabs = container.visiblePinnedTabs
 
         let normalTabs = container.tabs
             .filter { $0.type == .normal }

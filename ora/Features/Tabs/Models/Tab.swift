@@ -55,6 +55,8 @@ class Tab: ObservableObject, Identifiable {
     @Transient @Published var passwordTriggerOverlayState: PasswordAutofillOverlayState?
 
     @Relationship(inverse: \TabContainer.tabs) var container: TabContainer
+    /// The folder holding this pinned tab, if any (inverse of `Folder.tabs`).
+    var folder: Folder?
 
     /// Whether this tab is considered alive (recently accessed)
     var isAlive: Bool {
