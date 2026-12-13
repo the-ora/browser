@@ -326,3 +326,39 @@ struct ExtensionGrantStoreTests {
         #expect(ExtensionGrantStore.matchPattern(for: file) == nil)
     }
 }
+
+struct ExtensionPatternCoverageTests {
+    /// Stand-in for WebKit's pattern matching: `*.site` covers `site` and its subdomains.
+    private func covers(_ broad: String, _ narrow: String) -> Bool {
+        if broad == narrow || broad == "*" {
+            return true
+        }
+        guard broad.hasPrefix("*.") else { return false }
+        let base = String(broad.dropFirst(2))
+        let narrowBase = narrow.hasPrefix("*.") ? String(narrow.dropFirst(2)) : narrow
+        return narrowBase == base || narrowBase.hasSuffix("." + base)
+    }
+
+    @Test func dropsPatternsCoveredByABroaderOne() {
+        let cover = ExtensionPatternCoverage.minimalCover(
+            ["www.youtube.com", "*.youtube.com", "youtube.com", "m.youtube.com"],
+            covers: covers
+        )
+        #expect(cover == ["*.youtube.com"])
+    }
+
+    @Test func keepsPatternsThatDontOverlap() {
+        let cover = ExtensionPatternCoverage.minimalCover(["example.com", "www.example.com"], covers: covers)
+        #expect(cover == ["example.com", "www.example.com"])
+    }
+
+    @Test func allSitesCoversEverything() {
+        let cover = ExtensionPatternCoverage.minimalCover(["a.test", "*", "*.b.test"], covers: covers)
+        #expect(cover == ["*"])
+    }
+
+    @Test func duplicatesCollapseToOne() {
+        let cover = ExtensionPatternCoverage.minimalCover(["a.test", "a.test"], covers: covers)
+        #expect(cover == ["a.test"])
+    }
+}

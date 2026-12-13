@@ -37,7 +37,7 @@ private struct InstalledExtensionsSettings: View {
                 header: "Install",
                 description: "Install an unpacked extension folder (containing manifest.json) or a .zip, .crx or "
                     + ".xpi archive. You'll see what it can access before it's added. Extensions never run in "
-                    + "private windows."
+                    + "private windows. Turn an extension off to stop it everywhere without removing it."
             ) {
                 HStack(spacing: 8) {
                     Button("Install from Folder…") {
@@ -128,10 +128,20 @@ private struct InstalledExtensionsSettings: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            Toggle("On", isOn: Binding(
+                get: { manager.isEnabled(installed) },
+                set: { isOn in
+                    Task { await manager.setEnabled(isOn, for: installed) }
+                }
+            ))
+            .toggleStyle(.switch)
+            .labelsHidden()
+            .help(manager.isEnabled(installed) ? "Turn off" : "Turn on")
             Button("Remove") {
                 pendingUninstall = installed
             }
         }
+        .opacity(manager.isEnabled(installed) ? 1 : 0.6)
     }
 
     private func failedRow(_ directory: URL) -> some View {

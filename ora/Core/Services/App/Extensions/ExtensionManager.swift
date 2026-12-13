@@ -44,6 +44,9 @@ final class ExtensionManager: NSObject, ObservableObject {
     private let grantStore = ExtensionGrantStore()
 
     @Published private(set) var installedExtensions: [InstalledWebExtension] = []
+    /// Folder names of installed extensions the user turned off. They stay
+    /// installed but are not loaded, so they run nowhere.
+    @Published private(set) var disabledDirectoryNames: Set<String>
     /// Folders in the extensions directory that failed to load, with the reason.
     @Published private(set) var loadFailures: [URL: String] = [:]
 
@@ -66,10 +69,13 @@ final class ExtensionManager: NSObject, ObservableObject {
         }
     }
 
+    private static let disabledDefaultsKey = "extensions.disabledDirectoryNames"
+
     init(storage: ExtensionStorage = .default) {
         // Persistent, shared storage: extension data survives relaunches.
         controller = WKWebExtensionController(configuration: .default())
         self.storage = storage
+        disabledDirectoryNames = Set(UserDefaults.standard.stringArray(forKey: Self.disabledDefaultsKey) ?? [])
         super.init()
         controller.delegate = self
         keyWindowObserver = NotificationCenter.default.addObserver(
@@ -113,13 +119,68 @@ final class ExtensionManager: NSObject, ObservableObject {
         try await loadOrRemove(directory, askingForConsent: true)
     }
 
-    func uninstall(_ installed: InstalledWebExtension) {
-        do {
-            try controller.unload(installed.context)
-        } catch {
-            logger.error("Unloading \(installed.displayName) failed: \(error.localizedDescription)")
+    /// The extensions that are on: the ones that run and show toolbar buttons.
+    var enabledExtensions: [InstalledWebExtension] {
+        installedExtensions.filter(isEnabled)
+    }
+
+    func isEnabled(_ installed: InstalledWebExtension) -> Bool {
+        !disabledDirectoryNames.contains(installed.directory.lastPathComponent)
+    }
+
+    /// Turns an extension on or off without removing it. Off unloads it at
+    /// once: its background page stops, its toolbar button goes away and its
+    /// content scripts no longer run (open pages drop them when they reload).
+    func setEnabled(_ enabled: Bool, for installed: InstalledWebExtension) async {
+        guard enabled != isEnabled(installed) else { return }
+        let name = installed.directory.lastPathComponent
+        if enabled {
+            disabledDirectoryNames.remove(name)
+            saveDisabledDirectoryNames()
+            do {
+                try await start(installed.context)
+            } catch {
+                logger.error("Turning on \(installed.displayName) failed: \(error.localizedDescription)")
+                disabledDirectoryNames.insert(name)
+                saveDisabledDirectoryNames()
+            }
+        } else {
+            disabledDirectoryNames.insert(name)
+            saveDisabledDirectoryNames()
+            stop(installed.context)
         }
+    }
+
+    private func saveDisabledDirectoryNames() {
+        UserDefaults.standard.set(disabledDirectoryNames.sorted(), forKey: Self.disabledDefaultsKey)
+    }
+
+    private func start(_ context: WKWebExtensionContext) async throws {
+        try controller.load(context)
+        guard context.webExtension.hasBackgroundContent else { return }
+        do {
+            try await context.loadBackgroundContent()
+        } catch {
+            logger.error("Background content failed to load: \(error.localizedDescription)")
+        }
+    }
+
+    private func stop(_ context: WKWebExtensionContext) {
+        guard controller.extensionContexts.contains(context) else { return }
+        do {
+            try controller.unload(context)
+        } catch {
+            let name = context.webExtension.displayName ?? "extension"
+            logger.error("Unloading \(name) failed: \(error.localizedDescription)")
+        }
+    }
+
+    func uninstall(_ installed: InstalledWebExtension) {
+        stop(installed.context)
         installedExtensions.removeAll { $0.directory == installed.directory }
+        if disabledDirectoryNames.remove(installed.directory.lastPathComponent) != nil {
+            saveDisabledDirectoryNames()
+        }
         grantStore.removeAll(for: installed.context.uniqueIdentifier)
         clickedAnchors[ObjectIdentifier(installed.context)] = nil
         buttonAnchors[ObjectIdentifier(installed.context)] = nil
@@ -167,45 +228,57 @@ final class ExtensionManager: NSObject, ObservableObject {
         let context = WKWebExtensionContext(for: webExtension)
         context.uniqueIdentifier = ExtensionStorage.uniqueIdentifier(forDirectoryName: directory.lastPathComponent)
         context.isInspectable = true
-        grantRequestedAccess(to: context)
-        restoreRuntimeGrants(to: context)
+        grantAccess(to: context)
 
-        try controller.load(context)
+        if !disabledDirectoryNames.contains(directory.lastPathComponent) {
+            try await start(context)
+        }
         loadFailures[directory] = nil
         installedExtensions.append(InstalledWebExtension(directory: directory, context: context))
-
-        if webExtension.hasBackgroundContent {
-            do {
-                try await context.loadBackgroundContent()
-            } catch {
-                logger.error("Background content failed to load: \(error.localizedDescription)")
-            }
-        }
         logger.info("Loaded extension \(webExtension.displayName ?? directory.lastPathComponent)")
     }
 
-    /// Grants what the manifest requires (the user agreed to it at install):
-    /// its required permissions and the sites its content scripts and
-    /// permissions name. Optional permissions are asked for when requested.
-    private func grantRequestedAccess(to context: WKWebExtensionContext) {
-        for permission in context.webExtension.requestedPermissions {
+    /// Grants what the manifest requires (the user agreed to it at install)
+    /// plus what the user allowed in earlier sessions.
+    private func grantAccess(to context: WKWebExtensionContext) {
+        let saved = grantStore.grants(for: context.uniqueIdentifier)
+        let permissions = context.webExtension.requestedPermissions
+            .union(saved.permissions.map { WKWebExtension.Permission(rawValue: $0) })
+        for permission in permissions {
             context.setPermissionStatus(.grantedExplicitly, for: permission)
         }
-        for pattern in context.webExtension.allRequestedMatchPatterns {
+        var patterns = Array(context.webExtension.allRequestedMatchPatterns)
+        patterns += saved.matchPatterns.compactMap { try? WKWebExtension.MatchPattern(string: $0) }
+        for pattern in patterns {
+            context.setPermissionStatus(.grantedExplicitly, for: pattern)
+        }
+        removeOverlappingSiteGrants(in: context)
+    }
+
+    /// Keeps only site grants no other grant already covers. WebKit runs
+    /// content scripts once per granted pattern that matches the page, so
+    /// overlapping grants (see `ExtensionPatternCoverage`) run them twice.
+    private func removeOverlappingSiteGrants(in context: WKWebExtensionContext) {
+        let granted = context.grantedPermissionMatchPatterns.keys.sorted { $0.string < $1.string }
+        let kept = ExtensionPatternCoverage.minimalCover(granted, covers: { $0.matches($1) })
+        guard kept.count < granted.count else { return }
+        let keptStrings = Set(kept.map(\.string))
+        for pattern in granted where !keptStrings.contains(pattern.string) {
+            context.setPermissionStatus(.unknown, for: pattern)
+        }
+        // Clearing a pattern can also clear broader grants that cover it
+        // (clearing `*://example.com/*` drops `*://*.example.com/*`), so
+        // grant the kept set again.
+        for pattern in kept {
             context.setPermissionStatus(.grantedExplicitly, for: pattern)
         }
     }
 
-    /// Re-applies access the user allowed in earlier sessions.
-    private func restoreRuntimeGrants(to context: WKWebExtensionContext) {
-        let grants = grantStore.grants(for: context.uniqueIdentifier)
-        for permission in grants.permissions {
-            context.setPermissionStatus(.grantedExplicitly, for: WKWebExtension.Permission(rawValue: permission))
-        }
-        for patternString in grants.matchPatterns {
-            if let pattern = try? WKWebExtension.MatchPattern(string: patternString) {
-                context.setPermissionStatus(.grantedExplicitly, for: pattern)
-            }
+    /// Runs after WebKit applied what a prompt's completion handler granted.
+    private func removeOverlappingSiteGrantsSoon(in context: WKWebExtensionContext) {
+        DispatchQueue.main.async { [weak self, weak context] in
+            guard let self, let context else { return }
+            removeOverlappingSiteGrants(in: context)
         }
     }
 
@@ -441,6 +514,7 @@ extension ExtensionManager: WKWebExtensionControllerDelegate {
             )
         }
         completionHandler(allowed ? urls : [], nil)
+        removeOverlappingSiteGrantsSoon(in: extensionContext)
     }
 
     func webExtensionController(
@@ -460,6 +534,7 @@ extension ExtensionManager: WKWebExtensionControllerDelegate {
             grantStore.add(matchPatterns: Set(matchPatterns.map(\.string)), for: extensionContext.uniqueIdentifier)
         }
         completionHandler(allowed ? matchPatterns : [], nil)
+        removeOverlappingSiteGrantsSoon(in: extensionContext)
     }
 
     /// Icon, label or enabled state changed: refresh the toolbar buttons.

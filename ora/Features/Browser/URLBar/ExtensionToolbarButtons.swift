@@ -21,9 +21,9 @@ private struct ExtensionToolbarButtonRow: View {
     let tab: Tab
 
     var body: some View {
-        if !manager.installedExtensions.isEmpty {
+        if !manager.enabledExtensions.isEmpty {
             HStack(spacing: 4) {
-                ForEach(manager.installedExtensions) { installed in
+                ForEach(manager.enabledExtensions) { installed in
                     ExtensionActionButton(installed: installed, tab: tab, manager: manager)
                         .frame(width: 30, height: 30)
                         .overlay(alignment: .topTrailing) {
