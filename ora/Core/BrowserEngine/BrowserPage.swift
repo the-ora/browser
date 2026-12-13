@@ -395,14 +395,42 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         originalURL = nil
     }
 
+    // Keep the `type:` parameter: without it this doesn't match the WKUIDelegate selector
+    // and WebKit silently never calls it (the-ora/browser#170).
     func webView(
         _ webView: WKWebView,
         requestMediaCapturePermissionFor origin: WKSecurityOrigin,
         initiatedByFrame frame: WKFrameInfo,
+        type: WKMediaCaptureType,
         decisionHandler: @escaping (WKPermissionDecision) -> Void
     ) {
-        let pageURL = URL(string: "\(origin.protocol)://\(origin.host):\(origin.port)")
-        delegate?.browserPage(self, requestPermission: .mediaCapture, origin: pageURL) { decision in
+        let permission: BrowserPermissionKind
+        switch type {
+        case .camera:
+            permission = .camera
+        case .microphone:
+            permission = .microphone
+        case .cameraAndMicrophone:
+            permission = .cameraAndMicrophone
+        @unknown default:
+            decisionHandler(.deny)
+            return
+        }
+
+        guard let delegate else {
+            decisionHandler(.deny)
+            return
+        }
+
+        // `origin` may be the top-level document's origin; the frame's own origin is
+        // what actually asked, so that is what gets remembered.
+        let requester = frame.securityOrigin
+        delegate.browserPage(
+            self,
+            requestPermission: permission,
+            origin: BrowserSecurityOrigin(scheme: requester.protocol, host: requester.host, port: requester.port),
+            isMainFrame: frame.isMainFrame
+        ) { decision in
             decisionHandler(decision == .grant ? .grant : .deny)
         }
     }

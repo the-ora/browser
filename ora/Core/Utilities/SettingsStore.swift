@@ -2,16 +2,41 @@ import AppKit
 import Foundation
 import SwiftUI
 
+/// Remembered permission decisions for one origin (see `SitePermissionPolicy`).
+/// A `nil` decision means "ask".
 struct SitePermissionSettings: Codable, Hashable, Identifiable {
     var id: String {
-        host
+        origin
     }
 
-    let host: String
-    var camera: Bool
-    var microphone: Bool
-    var location: Bool
-    var notifications: Bool
+    /// Serialized origin, e.g. "https://meet.example.com".
+    let origin: String
+    var camera: SitePermissionDecision?
+    var microphone: SitePermissionDecision?
+
+    init(
+        origin: String,
+        camera: SitePermissionDecision? = nil,
+        microphone: SitePermissionDecision? = nil
+    ) {
+        self.origin = origin
+        self.camera = camera
+        self.microphone = microphone
+    }
+
+    func decision(for kind: SitePermissionKind) -> SitePermissionDecision? {
+        switch kind {
+        case .camera: return camera
+        case .microphone: return microphone
+        }
+    }
+
+    mutating func setDecision(_ decision: SitePermissionDecision?, for kind: SitePermissionKind) {
+        switch kind {
+        case .camera: camera = decision
+        case .microphone: microphone = decision
+        }
+    }
 }
 
 enum AutoClearTabsAfter: String, CaseIterable, Identifiable, Codable {
@@ -403,13 +428,13 @@ class SettingsStore: ObservableObject {
 
     func upsertSitePermission(_ permission: SitePermissionSettings) {
         var copy = sitePermissions
-        copy[permission.host] = permission
+        copy[permission.origin] = permission
         sitePermissions = copy
     }
 
-    func removeSitePermission(host: String) {
+    func removeSitePermission(origin: String) {
         var copy = sitePermissions
-        copy.removeValue(forKey: host)
+        copy.removeValue(forKey: origin)
         sitePermissions = copy
     }
 

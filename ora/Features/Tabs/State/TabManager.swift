@@ -74,6 +74,10 @@ class TabManager: ObservableObject {
     /// Note: Could be made injectable via init parameter if preferred
     let tabSearchingService: TabSearchingProviding
 
+    /// Shows a site permission prompt in this window; set by `OraRoot`, which owns the
+    /// window's `DialogManager`. When `nil`, permission requests are denied.
+    var sitePermissionPrompter: SitePermissionPrompter?
+
     @Query(sort: \TabContainer.lastAccessedAt, order: .reverse) var containers: [TabContainer]
 
     private var cleanupTimer: Timer?
