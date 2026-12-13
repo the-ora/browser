@@ -171,7 +171,35 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         webView.closeAllMediaPresentations(completionHandler: completion)
     }
 
+    /// Stops audio and video (leaving Picture in Picture too) before tearing
+    /// the page down, so nothing keeps playing once the page is gone.
+    func stopMediaAndTeardown(completion: @escaping () -> Void) {
+        let js = """
+        if (document.pictureInPictureElement) {
+            document.exitPictureInPicture().catch(() => {});
+        }
+        document.querySelectorAll('video, audio').forEach(el => {
+            try {
+                el.pause();
+                el.src = '';
+                el.load();
+            } catch (e) {}
+        });
+        """
+        // Holds the page strongly until it is torn down: its owner may have
+        // let go of it already.
+        evaluateJavaScript(js) { _, _ in
+            self.closeMediaPresentations {
+                self.teardown()
+                completion()
+            }
+        }
+    }
+
     func teardown() {
+        // A page torn down before it was ready must not load once it is.
+        pendingLoadRequest = nil
+        pendingReload = false
         webView.stopLoading()
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
@@ -247,7 +275,8 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     ) {
         let action = BrowserNavigationAction(
             request: navigationAction.request,
-            modifierFlags: navigationAction.modifierFlags
+            modifierFlags: navigationAction.modifierFlags,
+            isLinkActivation: navigationAction.navigationType == .linkActivated
         )
 
         switch delegate?.browserPage(self, decidePolicyFor: action) ?? .allow {

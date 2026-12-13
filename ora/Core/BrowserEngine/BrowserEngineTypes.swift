@@ -41,6 +41,9 @@ enum BrowserPermissionDecision {
 struct BrowserNavigationAction {
     let request: URLRequest
     let modifierFlags: NSEvent.ModifierFlags
+    /// True when the user clicked (or otherwise activated) a link, as opposed
+    /// to a form submission, a reload or a script-driven navigation.
+    var isLinkActivation = false
 }
 
 enum BrowserNavigationActionDisposition {

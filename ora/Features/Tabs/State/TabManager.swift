@@ -43,6 +43,8 @@ class TabManager: ObservableObject {
     let modelContainer: ModelContainer
     let modelContext: ModelContext
     let mediaController: MediaController
+    /// The link peeked at in this window, if any (the-ora/browser#169).
+    let peekController = PeekController()
 
     var recentTabs: [Tab] {
         guard let container = activeContainer else { return [] }

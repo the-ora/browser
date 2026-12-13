@@ -89,6 +89,7 @@ struct OraRoot: View {
             .environment(\.window, window)
             .environmentObject(appState)
             .environmentObject(tabManager)
+            .environmentObject(tabManager.peekController)
             .environmentObject(historyManager)
             .environmentObject(mediaController)
             .environmentObject(keyModifierListener)
@@ -132,6 +133,26 @@ struct OraRoot: View {
                         return true
                     }
                     return false
+                }
+
+                // Escape closes Peek. When the peeked page has the keyboard it
+                // gets Escape first (to close its own popups) and closes Peek
+                // only if it leaves it unhandled.
+                keyModifierListener.registerKeyDownHandler { event in
+                    guard event.keyCode == 53,
+                          event.window === window,
+                          tabManager.peekController.isPresented,
+                          !tabManager.peekController.peekedPageHasKeyboardFocus,
+                          !appState.isURLBarEditing
+                    else {
+                        return false
+                    }
+                    DispatchQueue.main.async {
+                        withAnimation(.easeOut(duration: 0.15)) {
+                            tabManager.peekController.close()
+                        }
+                    }
+                    return true
                 }
 
                 keyModifierListener.registerKeyDownHandler { event in

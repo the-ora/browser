@@ -212,18 +212,7 @@ class Tab: ObservableObject, Identifiable {
             passwordCoordinator = PasswordAutofillCoordinator(tab: self)
         }
 
-        let engine = BrowserEngine.shared
-        let profile = engine.makeProfile(identifier: container.id, isPrivate: isPrivate)
-        let privacySettings = SettingsStore.shared.privacySettings(for: container.id)
-        let userScripts = OraBrowserScripts.userScripts() + BrowserPrivacyService.privacyScripts(for: privacySettings)
-        let page = engine.makePage(
-            profile: profile,
-            configuration: BrowserPageConfiguration.oraDefault(
-                userScripts: userScripts,
-                privacySettings: privacySettings
-            ),
-            delegate: nil
-        )
+        let page = Self.makeBrowserPage(spaceID: container.id, isPrivate: isPrivate)
         browserPage = page
 
         self.historyManager = historyManager
@@ -244,33 +233,35 @@ class Tab: ObservableObject, Identifiable {
         }
     }
 
+    /// A page set up like a tab of the space: its profile (the private one
+    /// for private windows), privacy settings and Ora's user scripts.
+    static func makeBrowserPage(spaceID: UUID, isPrivate: Bool) -> BrowserPage {
+        let engine = BrowserEngine.shared
+        let profile = engine.makeProfile(identifier: spaceID, isPrivate: isPrivate)
+        let privacySettings = SettingsStore.shared.privacySettings(for: spaceID)
+        let userScripts = OraBrowserScripts.userScripts() + BrowserPrivacyService.privacyScripts(for: privacySettings)
+        return engine.makePage(
+            profile: profile,
+            configuration: BrowserPageConfiguration.oraDefault(
+                userScripts: userScripts,
+                privacySettings: privacySettings
+            ),
+            delegate: nil
+        )
+    }
+
     func stopMedia(completed: @escaping () -> Void) {
         guard let page = browserPage else {
             completed()
             return
         }
 
-        let js = """
-        if (document.pictureInPictureElement) {
-            document.exitPictureInPicture().catch(() => {});
-        }
-        document.querySelectorAll('video, audio').forEach(el => {
-            try {
-                el.pause();
-                el.src = '';
-                el.load();
-            } catch (e) {}
-        });
-        """
-        page.evaluateJavaScript(js) { [weak self] _, _ in
-            page.closeMediaPresentations {
-                page.teardown()
-                if self?.browserPage === page {
-                    self?.browserPage = nil
-                    self?.pageDelegate = nil
-                }
-                completed()
+        page.stopMediaAndTeardown { [weak self] in
+            if self?.browserPage === page {
+                self?.browserPage = nil
+                self?.pageDelegate = nil
             }
+            completed()
         }
     }
 
