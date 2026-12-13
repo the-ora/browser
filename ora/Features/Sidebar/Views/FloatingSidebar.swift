@@ -19,8 +19,9 @@ struct FloatingSidebar: View {
                 .background(theme.subtleWindowBackgroundColor)
                 .background(BlurEffectView(material: .popover, blendingMode: .withinWindow))
                 .clipShape(clipShape)
-                .overlay(clipShape
-                    .stroke(theme.invertedSolidWindowBackgroundColor.opacity(0.3), lineWidth: 1)
+                .overlay(
+                    clipShape
+                        .stroke(theme.invertedSolidWindowBackgroundColor.opacity(0.3), lineWidth: 1)
                 )
                 .padding(.top, 0)
         }

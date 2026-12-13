@@ -6,8 +6,9 @@ struct PlayerIconButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(isEnabled ? Color.white.opacity(isHovering || configuration.isPressed ? 0.95 : 0.82)
-                : Color.white.opacity(0.35)
+            .foregroundStyle(
+                isEnabled ? Color.white.opacity(isHovering || configuration.isPressed ? 0.95 : 0.82)
+                    : Color.white.opacity(0.35)
             )
             .padding(.vertical, 4)
             .padding(.horizontal, 6)
@@ -24,7 +25,9 @@ struct PlayerIconButtonStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed && isEnabled ? 0.97 : 1.0)
             .animation(.easeOut(duration: 0.15), value: isHovering || configuration.isPressed)
             .onHover { hovering in
-                if isEnabled { isHovering = hovering }
+                if isEnabled {
+                    isHovering = hovering
+                }
             }
     }
 }

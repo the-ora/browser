@@ -20,9 +20,10 @@ struct URLBarButton: View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 14, weight: .medium))
-                .foregroundColor(isEnabled ?
-                    (isHovering ? foregroundColor : foregroundColor.opacity(0.7)) :
-                    foregroundColor.opacity(0.25)
+                .foregroundColor(
+                    isEnabled ?
+                        (isHovering ? foregroundColor : foregroundColor.opacity(0.7)) :
+                        foregroundColor.opacity(0.25)
                 )
                 .frame(width: 30, height: 30)
                 .background(

@@ -1,11 +1,7 @@
 import Foundation
 
 func extractDomainOrIP(from text: String) -> String? {
-    guard let url = URL(string: text.hasPrefix("http") ? text : "https://\(text)") else {
-        return nil
-    }
-
-    guard let host = url.host else {
+    guard let url = URL(string: text.hasPrefix("http") ? text : "https://\(text)"), let host = url.host else {
         return nil
     }
 

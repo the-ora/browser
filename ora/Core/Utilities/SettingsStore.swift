@@ -333,8 +333,10 @@ class SettingsStore: ObservableObject {
         passwordAutofillEnabled = defaults.object(forKey: passwordAutofillEnabledKey) as? Bool ?? true
         passwordAutofillSubmitEnabled = defaults.object(forKey: passwordAutofillSubmitEnabledKey) as? Bool ?? true
         passwordSavePromptsEnabled = defaults.object(forKey: passwordSavePromptsEnabledKey) as? Bool ?? true
-        suppressedPasswordSavePromptHosts = Set(defaults
-            .stringArray(forKey: suppressedPasswordSavePromptHostsKey) ?? [])
+        suppressedPasswordSavePromptHosts = Set(
+            defaults
+                .stringArray(forKey: suppressedPasswordSavePromptHostsKey) ?? []
+        )
     }
 
     // MARK: - Per-container helpers

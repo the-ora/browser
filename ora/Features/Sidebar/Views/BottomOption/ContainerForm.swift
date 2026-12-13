@@ -36,8 +36,10 @@ struct ContainerForm: View {
                         .easeOut(duration: ContainerConstants.Animation.emojiPickerDuration),
                         value: emoji.isEmpty
                     )
-                    .background(isEmojiPickerHovering ? theme.mutedBackground.opacity(0.8)
-                        : theme.mutedBackground)
+                    .background(
+                        isEmojiPickerHovering ? theme.mutedBackground.opacity(0.8)
+                            : theme.mutedBackground
+                    )
                     .cornerRadius(ContainerConstants.UI.cornerRadius)
 
                 if emoji.isEmpty {
