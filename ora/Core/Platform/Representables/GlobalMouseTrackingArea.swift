@@ -95,7 +95,9 @@ private final class GlobalTrackingStrip: NSView {
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow == nil { hoverTracker?.stop() }
+        if newWindow == nil {
+            hoverTracker?.stop()
+        }
         super.viewWillMove(toWindow: newWindow)
     }
 
@@ -135,9 +137,7 @@ private class GlobalHoverTracker {
         var handler: ((NSEvent) -> Void)!
 
         handler = { [weak self] _ in
-            guard let self else { return }
-            guard let view = self.view else { return }
-            guard let window = view.window else { return }
+            guard let self, let view = self.view, let window = view.window else { return }
 
             let mouse = NSEvent.mouseLocation
             let screenRect = window.convertToScreen(
@@ -209,7 +209,9 @@ private class GlobalHoverTracker {
     }
 
     func stop() {
-        if let local = localMonitor { NSEvent.removeMonitor(local) }
+        if let local = localMonitor {
+            NSEvent.removeMonitor(local)
+        }
         localMonitor = nil
         isInside = false
     }

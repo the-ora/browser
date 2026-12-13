@@ -151,8 +151,9 @@ struct TopAppsObject: Decodable {
 }
 
 func getRoot() -> Root? {
-    let url = URL(fileURLWithPath: NSString(string: "~/Library/Application Support/Arc/StorableSidebar.json")
-        .expandingTildeInPath
+    let url = URL(
+        fileURLWithPath: NSString(string: "~/Library/Application Support/Arc/StorableSidebar.json")
+            .expandingTildeInPath
     )
 
     do {

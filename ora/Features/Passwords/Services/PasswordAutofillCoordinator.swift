@@ -227,11 +227,7 @@ final class PasswordAutofillCoordinator {
     }
 
     func fillGeneratedPassword(for overlay: PasswordAutofillOverlayState) {
-        guard let generatedPassword = overlay.generatedPassword else {
-            return
-        }
-
-        guard tab?.browserPage != nil else {
+        guard let generatedPassword = overlay.generatedPassword, tab?.browserPage != nil else {
             return
         }
 
@@ -249,11 +245,7 @@ final class PasswordAutofillCoordinator {
     }
 
     func fillEmailSuggestion(_ suggestion: PasswordEmailSuggestion, for overlay: PasswordAutofillOverlayState) {
-        guard overlay.focus.fieldKind == .email else {
-            return
-        }
-
-        guard tab?.browserPage != nil else {
+        guard overlay.focus.fieldKind == .email, tab?.browserPage != nil else {
             return
         }
 
@@ -351,12 +343,9 @@ final class PasswordAutofillCoordinator {
               provider.usesBuiltInVault,
               tab?.isPrivate == false,
               let pageURL,
-              let normalizedHost = PasswordManagerService.normalizedHost(from: pageURL)
+              let normalizedHost = PasswordManagerService.normalizedHost(from: pageURL),
+              settings.allowsPasswordSavePrompts(for: normalizedHost)
         else {
-            return
-        }
-
-        guard settings.allowsPasswordSavePrompts(for: normalizedHost) else {
             return
         }
 
