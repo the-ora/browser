@@ -49,7 +49,11 @@ final class ExtensionManager: NSObject, ObservableObject {
     private var windowWrappers: [ObjectIdentifier: ExtensionWindowWrapper] = [:]
     private var windowOrder: [ObjectIdentifier] = []
     private var tabWrappersByID: [UUID: ExtensionTabWrapper] = [:]
-    private var popupAnchors: [ObjectIdentifier: WeakViewBox] = [:]
+    /// The toolbar button last clicked for each extension context.
+    private var clickedAnchors: [ObjectIdentifier: WeakViewBox] = [:]
+    /// Every toolbar button of each extension context, one per window, for
+    /// popups the extension opens itself (`action.openPopup()`, commands).
+    private var buttonAnchors: [ObjectIdentifier: [WeakViewBox]] = [:]
     private var keyWindowObserver: NSObjectProtocol?
     private var hasLoadedInstalledExtensions = false
 
@@ -115,7 +119,8 @@ final class ExtensionManager: NSObject, ObservableObject {
             logger.error("Unloading \(installed.displayName) failed: \(error.localizedDescription)")
         }
         installedExtensions.removeAll { $0.directory == installed.directory }
-        popupAnchors[ObjectIdentifier(installed.context)] = nil
+        clickedAnchors[ObjectIdentifier(installed.context)] = nil
+        buttonAnchors[ObjectIdentifier(installed.context)] = nil
         removeDirectory(installed.directory)
     }
 
@@ -197,8 +202,27 @@ final class ExtensionManager: NSObject, ObservableObject {
     /// Runs the extension's toolbar action for `tab`: shows its popup anchored
     /// to `anchor`, or fires `action.onClicked` when it has no popup.
     func performAction(for installed: InstalledWebExtension, tab: Tab?, anchor: NSView) {
-        popupAnchors[ObjectIdentifier(installed.context)] = WeakViewBox(anchor)
+        clickedAnchors[ObjectIdentifier(installed.context)] = WeakViewBox(anchor)
         installed.context.performAction(for: tab.flatMap(tabWrapper(for:)))
+    }
+
+    /// Records a toolbar button so popups can open under it without a click.
+    func registerToolbarButton(_ button: NSView, for installed: InstalledWebExtension) {
+        let key = ObjectIdentifier(installed.context)
+        var anchors = buttonAnchors[key, default: []].filter { $0.view != nil }
+        if !anchors.contains(where: { $0.view === button }) {
+            anchors.append(WeakViewBox(button))
+        }
+        buttonAnchors[key] = anchors
+    }
+
+    /// Where to show a context's popup: the button just clicked, else its
+    /// button in the key window, else any of its buttons on screen.
+    private func popupAnchor(for context: WKWebExtensionContext) -> NSView? {
+        let key = ObjectIdentifier(context)
+        let boxes = [clickedAnchors[key]].compactMap(\.self) + buttonAnchors[key, default: []]
+        let candidates = boxes.compactMap(\.view).filter { $0.window != nil }
+        return candidates.first { $0.window?.isKeyWindow == true } ?? candidates.first
     }
 
     func action(for installed: InstalledWebExtension, tab: Tab?) -> WKWebExtension.Action? {
@@ -427,8 +451,7 @@ extension ExtensionManager: WKWebExtensionControllerDelegate {
         completionHandler: @escaping ((any Error)?) -> Void
     ) {
         guard let popover = action.popupPopover,
-              let anchor = popupAnchors[ObjectIdentifier(context)]?.view,
-              anchor.window != nil
+              let anchor = popupAnchor(for: context)
         else {
             completionHandler(Self.extensionError(code: 3, "No toolbar button to anchor the popup to."))
             return

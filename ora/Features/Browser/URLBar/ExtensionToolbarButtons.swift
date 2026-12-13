@@ -68,6 +68,7 @@ private struct ExtensionActionButton: NSViewRepresentable {
         button.target = context.coordinator
         button.action = #selector(Coordinator.clicked(_:))
         configure(button)
+        manager.registerToolbarButton(button, for: installed)
         return button
     }
 
