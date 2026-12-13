@@ -44,15 +44,15 @@ struct TabFolderTests {
     }
 
     /// Pinned tabs listed top to bottom (highest order first).
-    private func makePinnedTabs(_ count: Int) -> [Tab] {
-        (0 ..< count).map { index in
-            makeTab(type: .pinned, order: count - index)
+    private func makePinnedTabs(_ count: Int) throws -> [Tab] {
+        try (0 ..< count).map { index in
+            try makeTab(type: .pinned, order: count - index)
         }
     }
 
-    private func makeTab(type: TabType, order: Int) -> Tab {
+    private func makeTab(type: TabType, order: Int) throws -> Tab {
         let tab = Tab(
-            url: URL(string: "https://example.com/\(UUID().uuidString)")!,
+            url: try #require(URL(string: "https://example.com/\(UUID().uuidString)")),
             title: "Tab",
             container: space,
             type: type,
@@ -76,8 +76,8 @@ struct TabFolderTests {
         #expect(second.isOpened)
     }
 
-    @Test func aTabMovedIntoAFolderGoesAfterItsTabs() {
-        let tabs = makePinnedTabs(3)
+    @Test func aTabMovedIntoAFolderGoesAfterItsTabs() throws {
+        let tabs = try makePinnedTabs(3)
         let folder = space.addFolder(named: "Work")
         space.moveTab(tabs[2], into: folder)
 
@@ -87,8 +87,8 @@ struct TabFolderTests {
         #expect(ids(space.pinnedTabs(in: nil)) == ids([tabs[1]]))
     }
 
-    @Test func aNormalTabMovedIntoAFolderIsPinned() {
-        let tab = makeTab(type: .normal, order: 1)
+    @Test func aNormalTabMovedIntoAFolderIsPinned() throws {
+        let tab = try makeTab(type: .normal, order: 1)
         let folder = space.addFolder(named: "Work")
 
         space.moveTab(tab, into: folder)
@@ -98,8 +98,8 @@ struct TabFolderTests {
         #expect(tab.folder?.id == folder.id)
     }
 
-    @Test func aTabTakenOutOfAFolderStaysPinnedFirstUnderTheFolders() {
-        let tabs = makePinnedTabs(3)
+    @Test func aTabTakenOutOfAFolderStaysPinnedFirstUnderTheFolders() throws {
+        let tabs = try makePinnedTabs(3)
         let folder = space.addFolder(named: "Work")
         space.moveTab(tabs[2], into: folder)
 
@@ -111,7 +111,7 @@ struct TabFolderTests {
     }
 
     @Test func deletingAFolderKeepsItsTabsPinnedInTheirOrder() throws {
-        let tabs = makePinnedTabs(4)
+        let tabs = try makePinnedTabs(4)
         let folder = space.addFolder(named: "Work")
         space.moveTab(tabs[3], into: folder)
         space.moveTab(tabs[1], into: folder)
@@ -127,8 +127,8 @@ struct TabFolderTests {
         #expect(storedFolders.isEmpty)
     }
 
-    @Test func draggingATabOntoAFolderTabPutsItInTheFolderInThatPlace() {
-        let tabs = makePinnedTabs(3)
+    @Test func draggingATabOntoAFolderTabPutsItInTheFolderInThatPlace() throws {
+        let tabs = try makePinnedTabs(3)
         let folder = space.addFolder(named: "Work")
         space.moveTab(tabs[0], into: folder)
         space.moveTab(tabs[1], into: folder)
@@ -139,8 +139,8 @@ struct TabFolderTests {
         #expect(ids(space.pinnedTabs(in: folder)) == ids([tabs[0], tabs[2], tabs[1]]))
     }
 
-    @Test func draggingAFolderTabOntoAnotherPinnedTabTakesItOut() {
-        let tabs = makePinnedTabs(3)
+    @Test func draggingAFolderTabOntoAnotherPinnedTabTakesItOut() throws {
+        let tabs = try makePinnedTabs(3)
         let folder = space.addFolder(named: "Work")
         space.moveTab(tabs[0], into: folder)
 
@@ -150,9 +150,9 @@ struct TabFolderTests {
         #expect(ids(space.pinnedTabs(in: nil)) == ids([tabs[1], tabs[0], tabs[2]]))
     }
 
-    @Test func draggingAFolderTabToNormalTabsTakesItOut() {
-        let pinned = makePinnedTabs(1)[0]
-        let normal = makeTab(type: .normal, order: 1)
+    @Test func draggingAFolderTabToNormalTabsTakesItOut() throws {
+        let pinned = try makePinnedTabs(1)[0]
+        let normal = try makeTab(type: .normal, order: 1)
         let folder = space.addFolder(named: "Work")
         space.moveTab(pinned, into: folder)
 
@@ -162,8 +162,8 @@ struct TabFolderTests {
         #expect(pinned.folder == nil)
     }
 
-    @Test func unpinningOrMovingToAnotherSpaceTakesATabOutOfItsFolder() {
-        let tabs = makePinnedTabs(2)
+    @Test func unpinningOrMovingToAnotherSpaceTakesATabOutOfItsFolder() throws {
+        let tabs = try makePinnedTabs(2)
         let folder = space.addFolder(named: "Work")
         space.moveTab(tabs[0], into: folder)
         space.moveTab(tabs[1], into: folder)
@@ -178,8 +178,8 @@ struct TabFolderTests {
         #expect(folder.tabs.isEmpty)
     }
 
-    @Test func tabsOfCollapsedFoldersAreNotVisible() {
-        let tabs = makePinnedTabs(3)
+    @Test func tabsOfCollapsedFoldersAreNotVisible() throws {
+        let tabs = try makePinnedTabs(3)
         let open = space.addFolder(named: "Open")
         let closed = space.addFolder(named: "Closed")
         space.moveTab(tabs[2], into: open)
@@ -191,8 +191,8 @@ struct TabFolderTests {
         #expect(ids(space.visiblePinnedTabs) == ids([tabs[2], tabs[1]]))
     }
 
-    @Test func aFolderMadeFromATabHoldsItAndIsRenamedInPlace() {
-        let tab = makePinnedTabs(1)[0]
+    @Test func aFolderMadeFromATabHoldsItAndIsRenamedInPlace() throws {
+        let tab = try makePinnedTabs(1)[0]
 
         let folder = tabManager.createFolder(in: space, with: tab)
 
