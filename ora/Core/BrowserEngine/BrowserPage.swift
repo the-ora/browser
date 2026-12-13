@@ -2,11 +2,14 @@ import AppKit
 import Foundation
 @preconcurrency import WebKit
 
-final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler,
+    WKScriptMessageHandlerWithReply
+{
     weak var delegate: BrowserPageDelegate?
 
     private let webView: WKWebView
     private let messageNames: [String]
+    private let replyMessageNames: [String]
     private var originalURL: URL?
     private(set) var lastCommittedURL: URL?
     private(set) var isDownloadNavigation = false
@@ -49,6 +52,7 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         let contentController = WKUserContentController()
         webConfiguration.userContentController = contentController
         messageNames = configuration.scriptMessageNames
+        replyMessageNames = configuration.scriptReplyMessageNames
         webView = WKWebView(frame: .zero, configuration: webConfiguration)
         webView.customUserAgent = configuration.userAgent
         self.delegate = delegate
@@ -57,6 +61,9 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
 
         for messageName in configuration.scriptMessageNames {
             contentController.add(self, name: messageName)
+        }
+        for messageName in configuration.scriptReplyMessageNames {
+            contentController.addScriptMessageHandler(self, contentWorld: .page, name: messageName)
         }
         for script in configuration.userScripts {
             let userScript = WKUserScript(
@@ -177,7 +184,7 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         webView.uiDelegate = nil
         let controller = webView.configuration.userContentController
         controller.removeAllUserScripts()
-        for messageName in messageNames {
+        for messageName in messageNames + replyMessageNames {
             controller.removeScriptMessageHandler(forName: messageName)
         }
         webView.removeFromSuperview()
@@ -236,7 +243,32 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         delegate?.browserPage(
             self,
-            didReceiveScriptMessage: BrowserScriptMessage(name: message.name, body: message.body)
+            didReceiveScriptMessage: makeScriptMessage(message)
+        )
+    }
+
+    func userContentController(
+        _ userContentController: WKUserContentController,
+        didReceive message: WKScriptMessage,
+        replyHandler: @escaping (Any?, String?) -> Void
+    ) {
+        guard let delegate else {
+            replyHandler(nil, "Page is closing")
+            return
+        }
+        delegate.browserPage(self, didReceiveScriptMessage: makeScriptMessage(message), replyHandler: replyHandler)
+    }
+
+    private func makeScriptMessage(_ message: WKScriptMessage) -> BrowserScriptMessage {
+        let securityOrigin = message.frameInfo.securityOrigin
+        return BrowserScriptMessage(
+            name: message.name,
+            body: message.body,
+            origin: BrowserSecurityOrigin(
+                scheme: securityOrigin.protocol,
+                host: securityOrigin.host,
+                port: securityOrigin.port
+            )
         )
     }
 

@@ -10,6 +10,8 @@ struct BrowserPageConfiguration {
     let allowsBackForwardNavigationGestures: Bool
     let mediaPlaybackRequiresUserAction: Bool
     let scriptMessageNames: [String]
+    /// Message handlers whose `postMessage` returns a promise the native side resolves.
+    let scriptReplyMessageNames: [String]
     let userScripts: [BrowserUserScript]
     let privacySettings: SpacePrivacySettings
 
@@ -27,6 +29,7 @@ struct BrowserPageConfiguration {
             allowsBackForwardNavigationGestures: true,
             mediaPlaybackRequiresUserAction: false,
             scriptMessageNames: ["listener", "linkHover", "mediaEvent", "passwordManager"],
+            scriptReplyMessageNames: [WebNotificationRequest.messageName],
             userScripts: userScripts,
             privacySettings: privacySettings
         )
