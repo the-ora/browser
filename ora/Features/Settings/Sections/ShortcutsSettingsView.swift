@@ -100,9 +100,10 @@ struct ShortcutRowView: View {
                     .background(
                         ZStack {
                             RoundedRectangle(cornerRadius: 6)
-                                .fill(isEditing ?
-                                    Color.accentColor.opacity(0.1) :
-                                    Color(NSColor.controlBackgroundColor)
+                                .fill(
+                                    isEditing ?
+                                        Color.accentColor.opacity(0.1) :
+                                        Color(NSColor.controlBackgroundColor)
                                 )
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 6)
