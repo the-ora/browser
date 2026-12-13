@@ -85,8 +85,10 @@ final class ExtensionManager: NSObject, ObservableObject {
     func loadInstalledExtensions() {
         guard !hasLoadedInstalledExtensions else { return }
         hasLoadedInstalledExtensions = true
-        for directory in storage.installedDirectories() {
-            Task {
+        let directories = storage.installedDirectories()
+        // One at a time, in folder order, so toolbar buttons keep a stable order.
+        Task {
+            for directory in directories {
                 await load(from: directory)
             }
         }
@@ -95,7 +97,7 @@ final class ExtensionManager: NSObject, ObservableObject {
     /// Copies an unpacked extension folder into the extensions directory and loads it.
     func installFolder(_ source: URL) async throws {
         let directory = try storage.importFolder(source)
-        try await loadOrRemove(directory)
+        try await loadOrRemove(directory, askingForConsent: true)
     }
 
     /// Unpacks a `.zip`/`.xpi` archive into the extensions directory and loads it.
@@ -103,7 +105,7 @@ final class ExtensionManager: NSObject, ObservableObject {
         // Unzipping runs a child process; keep it off the main thread.
         let storage = storage
         let directory = try await Task.detached { try storage.importArchive(archive) }.value
-        try await loadOrRemove(directory)
+        try await loadOrRemove(directory, askingForConsent: true)
     }
 
     func uninstall(_ installed: InstalledWebExtension) {
@@ -130,9 +132,9 @@ final class ExtensionManager: NSObject, ObservableObject {
         }
     }
 
-    private func loadOrRemove(_ directory: URL) async throws {
+    private func loadOrRemove(_ directory: URL, askingForConsent: Bool) async throws {
         do {
-            try await loadThrowing(from: directory)
+            try await loadThrowing(from: directory, askingForConsent: askingForConsent)
         } catch {
             removeDirectory(directory)
             throw error
@@ -148,10 +150,13 @@ final class ExtensionManager: NSObject, ObservableObject {
         }
     }
 
-    private func loadThrowing(from directory: URL) async throws {
+    private func loadThrowing(from directory: URL, askingForConsent: Bool = false) async throws {
         guard !installedExtensions.contains(where: { $0.directory == directory }) else { return }
 
         let webExtension = try await WKWebExtension(resourceBaseURL: directory)
+        if askingForConsent, !ExtensionPermissionPrompt.confirmInstall(of: webExtension) {
+            throw CancellationError()
+        }
         let context = WKWebExtensionContext(for: webExtension)
         context.uniqueIdentifier = ExtensionStorage.uniqueIdentifier(forDirectoryName: directory.lastPathComponent)
         context.isInspectable = true
@@ -171,14 +176,15 @@ final class ExtensionManager: NSObject, ObservableObject {
         logger.info("Loaded extension \(webExtension.displayName ?? directory.lastPathComponent)")
     }
 
-    /// Same policy as before the port: everything the extension asks for is
-    /// granted, including access to all sites. There is no permission UI yet.
+    /// Grants what the manifest requires (the user agreed to it at install):
+    /// its required permissions and the sites its content scripts and
+    /// permissions name. Optional permissions are asked for when requested.
     private func grantRequestedAccess(to context: WKWebExtensionContext) {
         for permission in context.webExtension.requestedPermissions {
             context.setPermissionStatus(.grantedExplicitly, for: permission)
         }
-        if let allURLs = try? WKWebExtension.MatchPattern(string: "<all_urls>") {
-            context.setPermissionStatus(.grantedExplicitly, for: allURLs)
+        for pattern in context.webExtension.allRequestedMatchPatterns {
+            context.setPermissionStatus(.grantedExplicitly, for: pattern)
         }
     }
 
@@ -364,8 +370,13 @@ extension ExtensionManager: WKWebExtensionControllerDelegate {
         for extensionContext: WKWebExtensionContext,
         completionHandler: @escaping (Set<WKWebExtension.Permission>, Date?) -> Void
     ) {
-        // No permission UI yet; grant like the install-time policy does.
-        completionHandler(permissions, nil)
+        // `permissions.request()` for optional permissions.
+        let allowed = ExtensionPermissionPrompt.confirmRequest(
+            from: extensionContext.webExtension,
+            permissions: Set(permissions.map(\.rawValue)),
+            hosts: []
+        )
+        completionHandler(allowed ? permissions : [], nil)
     }
 
     func webExtensionController(
@@ -375,7 +386,12 @@ extension ExtensionManager: WKWebExtensionControllerDelegate {
         for extensionContext: WKWebExtensionContext,
         completionHandler: @escaping (Set<URL>, Date?) -> Void
     ) {
-        completionHandler(urls, nil)
+        let allowed = ExtensionPermissionPrompt.confirmRequest(
+            from: extensionContext.webExtension,
+            permissions: [],
+            hosts: Set(urls.compactMap(\.host))
+        )
+        completionHandler(allowed ? urls : [], nil)
     }
 
     func webExtensionController(
@@ -385,7 +401,13 @@ extension ExtensionManager: WKWebExtensionControllerDelegate {
         for extensionContext: WKWebExtensionContext,
         completionHandler: @escaping (Set<WKWebExtension.MatchPattern>, Date?) -> Void
     ) {
-        completionHandler(matchPatterns, nil)
+        let allowed = ExtensionPermissionPrompt.confirmRequest(
+            from: extensionContext.webExtension,
+            permissions: [],
+            hosts: Set(matchPatterns.compactMap(\.host)),
+            allHosts: matchPatterns.contains(where: \.matchesAllURLs)
+        )
+        completionHandler(allowed ? matchPatterns : [], nil)
     }
 
     /// Icon, label or enabled state changed: refresh the toolbar buttons.

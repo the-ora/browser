@@ -142,3 +142,92 @@ struct ExtensionStorageTests {
         #expect(!fileManager.fileExists(atPath: inside.path))
     }
 }
+
+struct ExtensionPermissionSummaryTests {
+    @Test func allSitesAccessComesFirst() {
+        let lines = ExtensionPermissionSummary.lines(permissions: ["tabs"], hosts: ["example.com"], allHosts: true)
+        #expect(lines == [
+            "Read and change your data on all websites",
+            "See the address and title of your open tabs",
+        ])
+    }
+
+    @Test func aWildcardHostMeansAllSites() {
+        let lines = ExtensionPermissionSummary.lines(permissions: [], hosts: ["*"], allHosts: false)
+        #expect(lines == ["Read and change your data on all websites"])
+    }
+
+    @Test func namedSitesAreListedWithoutSubdomainWildcards() {
+        let lines = ExtensionPermissionSummary.lines(
+            permissions: [],
+            hosts: ["*.github.com", "github.com", "example.org"],
+            allHosts: false
+        )
+        #expect(lines == ["Read and change your data on example.org, github.com"])
+    }
+
+    @Test func longSiteListsAreCounted() {
+        let hosts = Set((1 ... 7).map { "site\($0).com" })
+        let lines = ExtensionPermissionSummary.lines(permissions: [], hosts: hosts, allHosts: false)
+        let expected = "Read and change your data on site1.com, site2.com, site3.com, site4.com, site5.com and 2 more"
+        #expect(lines == [expected])
+    }
+
+    @Test func harmlessPermissionsAreNotListed() {
+        let lines = ExtensionPermissionSummary.lines(
+            permissions: ["storage", "alarms", "contextMenus"],
+            hosts: [],
+            allHosts: false
+        )
+        #expect(lines.isEmpty)
+    }
+
+    @Test func requestBlockingPermissionsShareOneLine() {
+        let lines = ExtensionPermissionSummary.lines(
+            permissions: ["webRequest", "declarativeNetRequest", "nativeMessaging"],
+            hosts: [],
+            allHosts: false
+        )
+        #expect(lines == ["Communicate with other apps on your Mac", "Block or change network requests"])
+    }
+}
+
+struct ExtensionArchiveTests {
+    @Test func unzipWarningsStillCountAsSuccess() {
+        #expect(ExtensionStorage.unzipSucceeded(status: 0))
+        #expect(ExtensionStorage.unzipSucceeded(status: 1))
+        #expect(!ExtensionStorage.unzipSucceeded(status: 9))
+    }
+
+    @Test func importsACrxWithItsHeaderBeforeTheZipData() throws {
+        let fileManager = FileManager.default
+        let work = fileManager.temporaryDirectory.appendingPathComponent("ora-crx-\(UUID().uuidString)")
+        defer { try? fileManager.removeItem(at: work) }
+        let source = work.appendingPathComponent("source")
+        try fileManager.createDirectory(at: source, withIntermediateDirectories: true)
+        try Data(#"{"manifest_version":3,"name":"Test","version":"1.0"}"#.utf8)
+            .write(to: source.appendingPathComponent(ExtensionStorage.manifestFileName))
+
+        let zip = work.appendingPathComponent("plain.zip")
+        let zipper = Process()
+        zipper.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+        zipper.currentDirectoryURL = source
+        zipper.arguments = ["-q", "-r", zip.path, "."]
+        try zipper.run()
+        zipper.waitUntilExit()
+        try #require(zipper.terminationStatus == 0)
+
+        // CRX3: magic, version, header length, header — then the zip.
+        var crx = Data("Cr24".utf8)
+        crx.append(contentsOf: [3, 0, 0, 0, 4, 0, 0, 0, 0xDE, 0xAD, 0xBE, 0xEF])
+        try crx.append(Data(contentsOf: zip))
+        let archive = work.appendingPathComponent("test-extension.crx")
+        try crx.write(to: archive)
+
+        let storage = ExtensionStorage(rootDirectory: work.appendingPathComponent("installed"))
+        let installed = try storage.importArchive(archive)
+        #expect(installed.lastPathComponent == "test-extension")
+        #expect(storage.hasManifest(installed))
+        #expect(!fileManager.fileExists(atPath: installed.appendingPathComponent(".import.zip").path))
+    }
+}

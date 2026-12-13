@@ -26,8 +26,27 @@ private struct ExtensionToolbarButtonRow: View {
                 ForEach(manager.installedExtensions) { installed in
                     ExtensionActionButton(installed: installed, tab: tab, manager: manager)
                         .frame(width: 30, height: 30)
+                        .overlay(alignment: .topTrailing) {
+                            badge(for: manager.action(for: installed, tab: tab)?.badgeText ?? "")
+                        }
                 }
             }
+        }
+    }
+
+    /// The extension's badge (e.g. a blocked-request count), drawn over its button.
+    @ViewBuilder
+    private func badge(for text: String) -> some View {
+        if !text.isEmpty {
+            Text(text)
+                .font(.system(size: 9, weight: .semibold))
+                .lineLimit(1)
+                .padding(.horizontal, 3)
+                .frame(minWidth: 14, minHeight: 12)
+                .foregroundStyle(.white)
+                .background(Capsule().fill(Color.red))
+                .offset(x: 2, y: -2)
+                .allowsHitTesting(false)
         }
     }
 }

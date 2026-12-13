@@ -35,8 +35,9 @@ private struct InstalledExtensionsSettings: View {
         SettingsSection {
             SettingsCard(
                 header: "Install",
-                description: "Install an unpacked extension folder (containing manifest.json) or a .zip/.xpi archive. "
-                    + "Extensions get every permission they request and run in all non-private windows."
+                description: "Install an unpacked extension folder (containing manifest.json) or a .zip, .crx or "
+                    + ".xpi archive. You'll see what it can access before it's added. Extensions never run in "
+                    + "private windows."
             ) {
                 HStack(spacing: 8) {
                     Button("Install from Folder…") {
@@ -158,7 +159,7 @@ private struct InstalledExtensionsSettings: View {
         panel.canChooseFiles = !folders
         panel.allowsMultipleSelection = false
         if !folders {
-            panel.allowedContentTypes = [.zip, UTType(filenameExtension: "xpi") ?? .zip]
+            panel.allowedContentTypes = [.zip] + ["xpi", "crx"].compactMap { UTType(filenameExtension: $0) }
         }
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
@@ -171,6 +172,8 @@ private struct InstalledExtensionsSettings: View {
                 } else {
                     try await manager.installArchive(url)
                 }
+            } catch is CancellationError {
+                // The user declined the permission prompt; nothing to report.
             } catch {
                 errorMessage = error.localizedDescription
             }

@@ -93,7 +93,7 @@ struct ExtensionStorage {
         return destination
     }
 
-    /// Unpacks a `.zip` (or `.xpi`) archive into a new folder named after it.
+    /// Unpacks a `.zip`, `.xpi` or `.crx` archive into a new folder named after it.
     func importArchive(_ archive: URL) throws -> URL {
         try ensureRootDirectory()
         let name = archive.deletingPathExtension().lastPathComponent
@@ -168,8 +168,15 @@ struct ExtensionStorage {
         process.arguments = ["-q", "-o", archive.path, "-d", destination.path]
         try process.run()
         process.waitUntilExit()
-        guard process.terminationStatus == 0 else {
+        guard Self.unzipSucceeded(status: process.terminationStatus) else {
             throw StorageError.extractionFailed(process.terminationStatus)
         }
+    }
+
+    /// `unzip` exits with 1 for warnings it recovered from, such as the header a
+    /// Chrome `.crx` puts before the zip data. The manifest check that follows
+    /// still catches an archive that didn't really unpack.
+    static func unzipSucceeded(status: Int32) -> Bool {
+        status == 0 || status == 1
     }
 }
