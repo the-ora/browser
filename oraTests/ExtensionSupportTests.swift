@@ -148,7 +148,7 @@ struct ExtensionPermissionSummaryTests {
         let lines = ExtensionPermissionSummary.lines(permissions: ["tabs"], hosts: ["example.com"], allHosts: true)
         #expect(lines == [
             "Read and change your data on all websites",
-            "See the address and title of your open tabs",
+            "See the address and title of your open tabs"
         ])
     }
 

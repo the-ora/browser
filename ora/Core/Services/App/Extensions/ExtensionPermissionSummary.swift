@@ -24,7 +24,7 @@ enum ExtensionPermissionSummary {
         ("bookmarks", "Read and change your bookmarks"),
         ("downloads", "Manage your downloads"),
         ("geolocation", "Know your location"),
-        ("notifications", "Show notifications"),
+        ("notifications", "Show notifications")
     ]
 
     /// - Parameters:
