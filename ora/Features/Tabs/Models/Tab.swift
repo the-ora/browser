@@ -266,6 +266,7 @@ class Tab: ObservableObject, Identifiable {
             page.closeMediaPresentations {
                 page.teardown()
                 if self?.browserPage === page {
+                    self?.pageDelegate?.closePopups()
                     self?.browserPage = nil
                     self?.pageDelegate = nil
                 }
@@ -303,6 +304,7 @@ class Tab: ObservableObject, Identifiable {
     }
 
     func destroyWebView() {
+        pageDelegate?.closePopups()
         browserPage?.teardown()
         browserPage = nil
         pageDelegate = nil

@@ -30,6 +30,11 @@ protocol BrowserPageDelegate: AnyObject {
         completion: @escaping (String?) -> Void
     )
     func browserPage(_ page: BrowserPage, didStartDownload download: BrowserDownloadTask)
+    /// Asked to show `popup` (a page opened with `window.open` and window features).
+    /// Return `false` to fall back to opening the URL in a new tab.
+    func browserPage(_ page: BrowserPage, presentPopup popup: BrowserPage, features: BrowserWindowFeatures) -> Bool
+    /// The page called `window.close()` and WebKit allowed it (only for script-opened windows).
+    func browserPageDidRequestClose(_ page: BrowserPage)
 }
 
 extension BrowserPageDelegate {
@@ -81,4 +86,10 @@ extension BrowserPageDelegate {
     }
 
     func browserPage(_ page: BrowserPage, didStartDownload download: BrowserDownloadTask) {}
+
+    func browserPage(_ page: BrowserPage, presentPopup popup: BrowserPage, features: BrowserWindowFeatures) -> Bool {
+        false
+    }
+
+    func browserPageDidRequestClose(_ page: BrowserPage) {}
 }
