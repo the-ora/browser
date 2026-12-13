@@ -8,11 +8,7 @@ on:
 
 jobs:
   build-and-test:
-    runs-on: macos-14
-    
-    strategy:
-      matrix:
-        xcode: ['15.0']
+    runs-on: macos-latest
     
     steps:
     - name: Check architecture
@@ -20,9 +16,11 @@ jobs:
       
     - name: Checkout code
       uses: actions/checkout@v4
-    
-    - name: Select Xcode version
-      run: sudo xcode-select -s /Applications/Xcode_${{ matrix.xcode }}.app
+
+    - name: Setup Xcode
+      uses: maxim-lobanov/setup-xcode@v1
+      with:
+        xcode-version: latest-stable
     
     - name: Show Xcode version
       run: xcodebuild -version
@@ -42,11 +40,25 @@ jobs:
     - name: Run SwiftLint
       run: swiftlint lint
 
+    # Pinned so a new SwiftFormat release can't turn main red overnight.
+    # To upgrade: bump the version and checksum (sha256 of swiftformat.zip
+    # on the release page), then run `swiftformat .` with that version.
     - name: Install SwiftFormat
-      run: brew install swiftformat
+      env:
+        SWIFTFORMAT_VERSION: 0.64.8
+        SWIFTFORMAT_SHA256: 0e72c4bbd35c795723fcb1d9baf672eecac1a9569fed1bd8afc2f79f0c0ce67b
+      run: |
+        curl -sSLf -o "$RUNNER_TEMP/swiftformat.zip" \
+          "https://github.com/nicklockwood/SwiftFormat/releases/download/$SWIFTFORMAT_VERSION/swiftformat.zip"
+        echo "$SWIFTFORMAT_SHA256  $RUNNER_TEMP/swiftformat.zip" | shasum -a 256 -c -
+        mkdir -p "$RUNNER_TEMP/swiftformat-bin"
+        unzip -o -q "$RUNNER_TEMP/swiftformat.zip" -d "$RUNNER_TEMP/swiftformat-bin"
+        echo "$RUNNER_TEMP/swiftformat-bin" >> "$GITHUB_PATH"
 
     - name: Check code formatting
-      run: swiftformat --lint .
+      run: |
+        swiftformat --version
+        swiftformat --lint .
 
     - name: Install Xcbeautify
       run: brew install xcbeautify
