@@ -41,6 +41,7 @@ final class ExtensionManager: NSObject, ObservableObject {
 
     let controller: WKWebExtensionController
     let storage: ExtensionStorage
+    private let grantStore = ExtensionGrantStore()
 
     @Published private(set) var installedExtensions: [InstalledWebExtension] = []
     /// Folders in the extensions directory that failed to load, with the reason.
@@ -119,6 +120,7 @@ final class ExtensionManager: NSObject, ObservableObject {
             logger.error("Unloading \(installed.displayName) failed: \(error.localizedDescription)")
         }
         installedExtensions.removeAll { $0.directory == installed.directory }
+        grantStore.removeAll(for: installed.context.uniqueIdentifier)
         clickedAnchors[ObjectIdentifier(installed.context)] = nil
         buttonAnchors[ObjectIdentifier(installed.context)] = nil
         removeDirectory(installed.directory)
@@ -166,6 +168,7 @@ final class ExtensionManager: NSObject, ObservableObject {
         context.uniqueIdentifier = ExtensionStorage.uniqueIdentifier(forDirectoryName: directory.lastPathComponent)
         context.isInspectable = true
         grantRequestedAccess(to: context)
+        restoreRuntimeGrants(to: context)
 
         try controller.load(context)
         loadFailures[directory] = nil
@@ -190,6 +193,19 @@ final class ExtensionManager: NSObject, ObservableObject {
         }
         for pattern in context.webExtension.allRequestedMatchPatterns {
             context.setPermissionStatus(.grantedExplicitly, for: pattern)
+        }
+    }
+
+    /// Re-applies access the user allowed in earlier sessions.
+    private func restoreRuntimeGrants(to context: WKWebExtensionContext) {
+        let grants = grantStore.grants(for: context.uniqueIdentifier)
+        for permission in grants.permissions {
+            context.setPermissionStatus(.grantedExplicitly, for: WKWebExtension.Permission(rawValue: permission))
+        }
+        for patternString in grants.matchPatterns {
+            if let pattern = try? WKWebExtension.MatchPattern(string: patternString) {
+                context.setPermissionStatus(.grantedExplicitly, for: pattern)
+            }
         }
     }
 
@@ -400,6 +416,9 @@ extension ExtensionManager: WKWebExtensionControllerDelegate {
             permissions: Set(permissions.map(\.rawValue)),
             hosts: []
         )
+        if allowed {
+            grantStore.add(permissions: Set(permissions.map(\.rawValue)), for: extensionContext.uniqueIdentifier)
+        }
         completionHandler(allowed ? permissions : [], nil)
     }
 
@@ -415,6 +434,12 @@ extension ExtensionManager: WKWebExtensionControllerDelegate {
             permissions: [],
             hosts: Set(urls.compactMap(\.host))
         )
+        if allowed {
+            grantStore.add(
+                matchPatterns: Set(urls.compactMap(ExtensionGrantStore.matchPattern(for:))),
+                for: extensionContext.uniqueIdentifier
+            )
+        }
         completionHandler(allowed ? urls : [], nil)
     }
 
@@ -431,6 +456,9 @@ extension ExtensionManager: WKWebExtensionControllerDelegate {
             hosts: Set(matchPatterns.compactMap(\.host)),
             allHosts: matchPatterns.contains(where: \.matchesAllURLs)
         )
+        if allowed {
+            grantStore.add(matchPatterns: Set(matchPatterns.map(\.string)), for: extensionContext.uniqueIdentifier)
+        }
         completionHandler(allowed ? matchPatterns : [], nil)
     }
 

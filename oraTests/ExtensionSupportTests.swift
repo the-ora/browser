@@ -291,3 +291,38 @@ struct ChromeWebStoreTests {
         #expect(ChromeWebStoreScript.stateUpdate(extensionID: "x'); alert(1); ('", state: "installed") == nil)
     }
 }
+
+struct ExtensionGrantStoreTests {
+    private func makeStore() throws -> (ExtensionGrantStore, UserDefaults, String) {
+        let suite = "ora-grant-tests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        return (ExtensionGrantStore(defaults: defaults), defaults, suite)
+    }
+
+    @Test func grantsAccumulatePerExtension() throws {
+        let (store, defaults, suite) = try makeStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        store.add(permissions: ["tabs"], for: "one")
+        store.add(permissions: ["cookies"], matchPatterns: ["https://example.com/*"], for: "one")
+        store.add(permissions: ["history"], for: "two")
+
+        #expect(store.grants(for: "one").permissions == ["tabs", "cookies"])
+        #expect(store.grants(for: "one").matchPatterns == ["https://example.com/*"])
+        #expect(store.grants(for: "two").permissions == ["history"])
+    }
+
+    @Test func removingAnExtensionForgetsItsGrants() throws {
+        let (store, defaults, suite) = try makeStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        store.add(permissions: ["tabs"], for: "one")
+        store.removeAll(for: "one")
+        #expect(store.grants(for: "one") == ExtensionGrantStore.Grants())
+    }
+
+    @Test func allowedURLsBecomeSiteWidePatterns() throws {
+        let page = try #require(URL(string: "https://Docs.Example.com/a/b?c=d"))
+        let file = try #require(URL(string: "file:///tmp/x.html"))
+        #expect(ExtensionGrantStore.matchPattern(for: page) == "https://docs.example.com/*")
+        #expect(ExtensionGrantStore.matchPattern(for: file) == nil)
+    }
+}
