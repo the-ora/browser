@@ -12,6 +12,11 @@ protocol BrowserPageDelegate: AnyObject {
     func browserPage(_ page: BrowserPage, didReceiveScriptMessage message: BrowserScriptMessage)
     func browserPage(
         _ page: BrowserPage,
+        didReceiveScriptMessage message: BrowserScriptMessage,
+        replyHandler: @escaping (Any?, String?) -> Void
+    )
+    func browserPage(
+        _ page: BrowserPage,
         requestPermission permission: BrowserPermissionKind,
         origin: URL?,
         decisionHandler: @escaping (BrowserPermissionDecision) -> Void
@@ -47,6 +52,14 @@ extension BrowserPageDelegate {
     func browserPage(_ page: BrowserPage, didFailNavigationWith error: Error, failingURL: URL?) {}
 
     func browserPage(_ page: BrowserPage, didReceiveScriptMessage message: BrowserScriptMessage) {}
+
+    func browserPage(
+        _ page: BrowserPage,
+        didReceiveScriptMessage message: BrowserScriptMessage,
+        replyHandler: @escaping (Any?, String?) -> Void
+    ) {
+        replyHandler(nil, "Unsupported message")
+    }
 
     func browserPage(
         _ page: BrowserPage,

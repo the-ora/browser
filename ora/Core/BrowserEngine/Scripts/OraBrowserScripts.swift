@@ -10,6 +10,12 @@ enum OraBrowserScripts {
                 forMainFrameOnly: true
             ),
             BrowserUserScript(
+                name: "ora-notifications",
+                source: notificationsScript,
+                injectionTime: .atDocumentStart,
+                forMainFrameOnly: true
+            ),
+            BrowserUserScript(
                 name: "ora-navigation",
                 source: navigationAndMediaScript,
                 injectionTime: .atDocumentEnd,
@@ -57,6 +63,162 @@ enum OraBrowserScripts {
                 return false;
             }
         };
+    })();
+    """
+
+    /// WKWebView has no public API for web notifications, so `window.Notification`
+    /// is replaced by one that asks Ora through the `oraNotifications` reply
+    /// handler (the-ora/browser#183). Ora checks every message again; this only
+    /// keeps the page-facing API close to the standard one.
+    private static let notificationsScript = """
+    (function () {
+        if (!window.isSecureContext || window.__oraNotifications) {
+            return;
+        }
+        const handlers = window.webkit && window.webkit.messageHandlers;
+        const handler = handlers && handlers['\(WebNotificationRequest.messageName)'];
+        if (!handler) {
+            return;
+        }
+
+        let permission = 'default';
+        const live = new Map();
+
+        function send(message) {
+            try {
+                return Promise.resolve(handler.postMessage(message));
+            } catch (error) {
+                return Promise.reject(error);
+            }
+        }
+
+        function newID() {
+            if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+                return window.crypto.randomUUID();
+            }
+            return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+        }
+
+        function resolveIcon(icon) {
+            if (icon === undefined || icon === null || icon === '') return '';
+            try {
+                return new URL(String(icon), document.baseURI).href;
+            } catch (error) {
+                return '';
+            }
+        }
+
+        function fire(notification, type) {
+            const event = new Event(type, { cancelable: type === 'click' });
+            const handlerProperty = notification['on' + type];
+            if (typeof handlerProperty === 'function') {
+                try { handlerProperty.call(notification, event); } catch (error) {}
+            }
+            notification.dispatchEvent(event);
+        }
+
+        class Notification extends EventTarget {
+            constructor(title, options) {
+                super();
+                if (arguments.length === 0) {
+                    throw new TypeError("Failed to construct 'Notification': 1 argument required.");
+                }
+                options = options || {};
+                this.title = String(title);
+                this.body = options.body === undefined ? '' : String(options.body);
+                this.tag = options.tag === undefined ? '' : String(options.tag);
+                this.icon = resolveIcon(options.icon);
+                this.silent = !!options.silent;
+                this.data = options.data === undefined ? null : options.data;
+                this.dir = options.dir || 'auto';
+                this.lang = options.lang || '';
+                this.onclick = null;
+                this.onshow = null;
+                this.onclose = null;
+                this.onerror = null;
+                Object.defineProperty(this, '__oraID', { value: newID() });
+
+                if (permission !== 'granted') {
+                    setTimeout(() => fire(this, 'error'), 0);
+                    return;
+                }
+                live.set(this.__oraID, this);
+                send({
+                    type: 'show',
+                    id: this.__oraID,
+                    title: this.title,
+                    body: this.body,
+                    tag: this.tag,
+                    icon: this.icon,
+                    silent: this.silent
+                }).then((shown) => {
+                    if (shown === true) {
+                        fire(this, 'show');
+                    } else {
+                        live.delete(this.__oraID);
+                        fire(this, 'error');
+                    }
+                }, () => {
+                    live.delete(this.__oraID);
+                    fire(this, 'error');
+                });
+            }
+
+            close() {
+                if (!live.delete(this.__oraID)) return;
+                send({ type: 'close', id: this.__oraID, tag: this.tag }).catch(() => {});
+                fire(this, 'close');
+            }
+
+            static get permission() {
+                return permission;
+            }
+
+            static get maxActions() {
+                return 0;
+            }
+
+            static requestPermission(callback) {
+                return send({ type: 'requestPermission' }).then((result) => {
+                    if (result === 'granted' || result === 'denied' || result === 'default') {
+                        permission = result;
+                    }
+                    return permission;
+                }, () => permission).then((result) => {
+                    if (typeof callback === 'function') {
+                        try { callback(result); } catch (error) {}
+                    }
+                    return result;
+                });
+            }
+        }
+
+        Object.defineProperty(window, 'Notification', {
+            value: Notification,
+            writable: true,
+            configurable: true,
+            enumerable: false
+        });
+
+        Object.defineProperty(window, '__oraNotifications', {
+            value: Object.freeze({
+                dispatch(id, type) {
+                    const notification = live.get(id);
+                    if (!notification) return;
+                    if (type === 'click') {
+                        fire(notification, 'click');
+                    }
+                }
+            })
+        });
+
+        // Notification.permission is synchronous, so the stored choice is
+        // fetched up front; it reads 'default' until the answer arrives.
+        send({ type: 'permission' }).then((result) => {
+            if (result === 'granted' || result === 'denied' || result === 'default') {
+                permission = result;
+            }
+        }, () => {});
     })();
     """
 

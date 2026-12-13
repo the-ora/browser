@@ -128,6 +128,21 @@ final class TabBrowserPageDelegate: BrowserPageDelegate {
 
     func browserPage(
         _ page: BrowserPage,
+        didReceiveScriptMessage message: BrowserScriptMessage,
+        replyHandler: @escaping (Any?, String?) -> Void
+    ) {
+        guard message.name == WebNotificationRequest.messageName, let tab else {
+            replyHandler(nil, "Unsupported message")
+            return
+        }
+
+        MainActor.assumeIsolated {
+            WebNotificationService.shared.handle(message, from: tab, reply: replyHandler)
+        }
+    }
+
+    func browserPage(
+        _ page: BrowserPage,
         requestPermission permission: BrowserPermissionKind,
         origin: URL?,
         decisionHandler: @escaping (BrowserPermissionDecision) -> Void

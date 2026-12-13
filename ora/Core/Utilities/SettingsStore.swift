@@ -11,7 +11,24 @@ struct SitePermissionSettings: Codable, Hashable, Identifiable {
     var camera: Bool
     var microphone: Bool
     var location: Bool
-    var notifications: Bool
+    var notifications: SitePermissionState
+}
+
+/// A per-site choice that can also be undecided, so the site is asked once.
+enum SitePermissionState: String, Codable {
+    case ask
+    case allow
+    case deny
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        // Older builds stored a plain Bool, where false could mean "never asked".
+        if let allowed = try? container.decode(Bool.self) {
+            self = allowed ? .allow : .ask
+            return
+        }
+        self = try SitePermissionState(rawValue: container.decode(String.self)) ?? .ask
+    }
 }
 
 enum AutoClearTabsAfter: String, CaseIterable, Identifiable, Codable {
@@ -405,6 +422,22 @@ class SettingsStore: ObservableObject {
         var copy = sitePermissions
         copy[permission.host] = permission
         sitePermissions = copy
+    }
+
+    func notificationPermission(for host: String) -> SitePermissionState {
+        sitePermissions[host]?.notifications ?? .ask
+    }
+
+    func setNotificationPermission(_ state: SitePermissionState, for host: String) {
+        var permission = sitePermissions[host] ?? SitePermissionSettings(
+            host: host,
+            camera: false,
+            microphone: false,
+            location: false,
+            notifications: .ask
+        )
+        permission.notifications = state
+        upsertSitePermission(permission)
     }
 
     func removeSitePermission(host: String) {

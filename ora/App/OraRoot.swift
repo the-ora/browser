@@ -283,6 +283,38 @@ struct OraRoot: View {
                 }
 
                 NotificationCenter.default
+                    .addObserver(forName: .webNotificationPermissionRequested, object: nil, queue: .main) { note in
+                        Task { @MainActor in
+                            guard (note.object as AnyObject?) === tabManager,
+                                  let prompt = note.userInfo?["prompt"] as? WebNotificationPermissionPrompt
+                            else {
+                                return
+                            }
+                            dialogManager.confirm(
+                                title: "Allow notifications?",
+                                message: "\(prompt.host) wants to show notifications.",
+                                iconImage: Image(systemName: "bell.badge"),
+                                confirmLabel: "Allow",
+                                onConfirm: { prompt.resolve(true) },
+                                onCancel: { prompt.resolve(false) }
+                            )
+                        }
+                    }
+
+                NotificationCenter.default
+                    .addObserver(forName: .focusWebNotificationTab, object: nil, queue: .main) { note in
+                        Task { @MainActor in
+                            guard (note.object as AnyObject?) === tabManager,
+                                  let tabId = note.userInfo?["tabId"] as? UUID
+                            else {
+                                return
+                            }
+                            tabManager.activateTab(id: tabId)
+                            window?.makeKeyAndOrderFront(nil)
+                        }
+                    }
+
+                NotificationCenter.default
                     .addObserver(forName: .spacePrivacySettingsChanged, object: nil, queue: .main) { note in
                         Task { @MainActor in
                             guard let containerId = note.userInfo?["containerId"] as? UUID else { return }

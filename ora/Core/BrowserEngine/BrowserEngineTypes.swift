@@ -22,6 +22,15 @@ struct BrowserUserScript {
 struct BrowserScriptMessage {
     let name: String
     let body: Any?
+    /// Origin of the frame that sent the message, as WebKit reports it. Unlike the
+    /// body, the page can't forge it, so permission checks key on it.
+    let origin: BrowserSecurityOrigin
+}
+
+struct BrowserSecurityOrigin: Equatable {
+    let scheme: String
+    let host: String
+    let port: Int
 }
 
 struct BrowserOpenPanelOptions {
