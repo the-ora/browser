@@ -31,7 +31,7 @@ extension Notification.Name {
     static let clearCookiesAndReload = Notification.Name("ClearCookiesAndReload")
     static let spacePrivacySettingsChanged = Notification.Name("SpacePrivacySettingsChanged")
 
-    // Web notifications (the-ora/browser#183); object: the owning TabManager
+    /// Web notifications (the-ora/browser#183); object: the owning TabManager
     static let webNotificationPermissionRequested =
         Notification.Name("WebNotificationPermissionRequested") // userInfo: ["prompt": WebNotificationPermissionPrompt]
     static let focusWebNotificationTab = Notification.Name("FocusWebNotificationTab") // userInfo: ["tabId": UUID]

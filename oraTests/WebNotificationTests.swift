@@ -8,7 +8,7 @@ struct WebNotificationRequestTests {
         #expect(WebNotificationRequest(body: ["type": "requestPermission"]) == .requestPermission)
     }
 
-    @Test func parsesAShowMessage() throws {
+    @Test func parsesAShowMessage() {
         let request = WebNotificationRequest(body: [
             "type": "show",
             "id": "abc-123",
