@@ -98,7 +98,7 @@ struct BrowserPopupLayoutTests {
     @Test func positionsFromTheTopLeftOfTheScreen() {
         let visible = CGRect(x: 0, y: 25, width: 1440, height: 850)
         let frame = BrowserPopupLayout.windowFrame(
-            features: BrowserWindowFeatures(x: 100, y: 50, width: 400, height: 300),
+            features: BrowserWindowFeatures(left: 100, top: 50, width: 400, height: 300),
             chromeHeight: chrome,
             visibleFrame: visible,
             parentFrame: nil
@@ -109,7 +109,7 @@ struct BrowserPopupLayoutTests {
 
     @Test func keepsPagePositionedPopupsOnScreen() {
         let frame = BrowserPopupLayout.windowFrame(
-            features: BrowserWindowFeatures(x: -400, y: 10000, width: 400, height: 300),
+            features: BrowserWindowFeatures(left: -400, top: 10000, width: 400, height: 300),
             chromeHeight: chrome,
             visibleFrame: screen,
             parentFrame: nil
@@ -132,7 +132,7 @@ struct BrowserPopupLayoutTests {
     @Test func handlesScreensWithAnOffsetOrigin() {
         let secondScreen = CGRect(x: -1920, y: 0, width: 1920, height: 1055)
         let frame = BrowserPopupLayout.windowFrame(
-            features: BrowserWindowFeatures(x: 0, y: 0, width: 500, height: 600),
+            features: BrowserWindowFeatures(left: 0, top: 0, width: 500, height: 600),
             chromeHeight: chrome,
             visibleFrame: secondScreen,
             parentFrame: nil

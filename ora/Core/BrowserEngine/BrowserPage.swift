@@ -536,8 +536,8 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
 private extension BrowserWindowFeatures {
     init(_ features: WKWindowFeatures) {
         self.init(
-            x: features.x?.doubleValue,
-            y: features.y?.doubleValue,
+            left: features.x?.doubleValue,
+            top: features.y?.doubleValue,
             width: features.width?.doubleValue,
             height: features.height?.doubleValue,
             toolbarsVisible: features.toolbarsVisibility?.boolValue,

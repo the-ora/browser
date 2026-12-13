@@ -4,8 +4,10 @@ import Foundation
 /// The parts of `WKWindowFeatures` that decide how a page-opened window is shown.
 /// Kept as plain values so the decision and sizing logic can be unit tested.
 struct BrowserWindowFeatures: Equatable {
-    var x: Double?
-    var y: Double?
+    /// Distance from the left edge of the screen.
+    var left: Double?
+    /// Distance from the top edge of the screen.
+    var top: Double?
     var width: Double?
     var height: Double?
     var toolbarsVisible: Bool?
@@ -84,15 +86,14 @@ enum BrowserPopupLayout {
         )
         let height = contentHeight + chromeHeight
 
-        var origin: CGPoint
-        if let x = features.x, let y = features.y {
-            origin = CGPoint(
-                x: visibleFrame.minX + CGFloat(x),
-                y: visibleFrame.maxY - CGFloat(y) - height
+        let anchor = parentFrame ?? visibleFrame
+        var origin: CGPoint = if let left = features.left, let top = features.top {
+            CGPoint(
+                x: visibleFrame.minX + CGFloat(left),
+                y: visibleFrame.maxY - CGFloat(top) - height
             )
         } else {
-            let anchor = parentFrame ?? visibleFrame
-            origin = CGPoint(x: anchor.midX - width / 2, y: anchor.midY - height / 2)
+            CGPoint(x: anchor.midX - width / 2, y: anchor.midY - height / 2)
         }
 
         origin.x = clamp(origin.x, min: visibleFrame.minX, max: visibleFrame.maxX - width)
@@ -119,10 +120,10 @@ struct BrowserPopupAddress: Equatable {
         }
 
         isSecure = url.scheme?.lowercased() == "https"
-        if let host = url.host, !host.isEmpty {
-            text = host
+        text = if let host = url.host, !host.isEmpty {
+            host
         } else {
-            text = url.absoluteString
+            url.absoluteString
         }
     }
 }
