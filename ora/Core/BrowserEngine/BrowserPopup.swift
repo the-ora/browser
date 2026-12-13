@@ -87,7 +87,7 @@ enum BrowserPopupLayout {
         let height = contentHeight + chromeHeight
 
         let anchor = parentFrame ?? visibleFrame
-        var origin: CGPoint = if let left = features.left, let top = features.top {
+        var origin = if let left = features.left, let top = features.top {
             CGPoint(
                 x: visibleFrame.minX + CGFloat(left),
                 y: visibleFrame.maxY - CGFloat(top) - height
