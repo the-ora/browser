@@ -65,6 +65,28 @@ enum WebExtensionsBridge {
         }
     }
 
+    /// An "Add to Ora" click on the Chrome Web Store. Ignored unless it comes
+    /// from the store's own main frame in a normal window.
+    static func handleChromeWebStoreMessage(_ message: BrowserScriptMessage, page: BrowserPage, tab: Tab) {
+        guard #available(macOS 15.4, *),
+              !tab.isPrivate,
+              message.isMainFrame,
+              let origin = message.frameOrigin,
+              ChromeWebStore.isStoreOrigin(scheme: origin.scheme, host: origin.host, port: origin.port),
+              let id = ChromeWebStore.installRequestID(from: message.body)
+        else {
+            return
+        }
+        onMain {
+            Task { @MainActor in
+                let result = await ExtensionManager.shared.installFromChromeWebStore(id: id)
+                if let script = ChromeWebStoreScript.stateUpdate(extensionID: id, state: result.rawValue) {
+                    page.evaluateJavaScript(script)
+                }
+            }
+        }
+    }
+
     private static func onMain(_ body: @escaping @MainActor () -> Void) {
         if Thread.isMainThread {
             MainActor.assumeIsolated(body)

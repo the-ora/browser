@@ -122,6 +122,8 @@ final class TabBrowserPageDelegate: BrowserPageDelegate {
             if let body = message.body as? String {
                 passwordCoordinator?.handleMessage(body, pageURL: page.currentURL)
             }
+        case ChromeWebStore.messageName:
+            WebExtensionsBridge.handleChromeWebStoreMessage(message, page: page, tab: tab)
         default:
             break
         }

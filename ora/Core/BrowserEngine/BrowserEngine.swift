@@ -29,7 +29,7 @@ struct BrowserPageConfiguration {
             allowsInspectableDebugging: true,
             allowsBackForwardNavigationGestures: true,
             mediaPlaybackRequiresUserAction: false,
-            scriptMessageNames: ["listener", "linkHover", "mediaEvent", "passwordManager"],
+            scriptMessageNames: ["listener", "linkHover", "mediaEvent", "passwordManager", ChromeWebStore.messageName],
             userScripts: userScripts,
             privacySettings: privacySettings,
             allowsWebExtensions: true

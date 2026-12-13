@@ -251,9 +251,15 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        let origin = message.frameInfo.securityOrigin
         delegate?.browserPage(
             self,
-            didReceiveScriptMessage: BrowserScriptMessage(name: message.name, body: message.body)
+            didReceiveScriptMessage: BrowserScriptMessage(
+                name: message.name,
+                body: message.body,
+                isMainFrame: message.frameInfo.isMainFrame,
+                frameOrigin: BrowserFrameOrigin(scheme: origin.protocol, host: origin.host, port: origin.port)
+            )
         )
     }
 

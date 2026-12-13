@@ -231,3 +231,63 @@ struct ExtensionArchiveTests {
         #expect(!fileManager.fileExists(atPath: installed.appendingPathComponent(".import.zip").path))
     }
 }
+
+struct ChromeWebStoreTests {
+    private let uBlockLite = "ddkjiahejlhfcafbddmgiahcphecmpfh"
+
+    @Test func readsTheIDFromDetailPages() throws {
+        let withSlug = try #require(
+            URL(string: "https://chromewebstore.google.com/detail/ublock-origin-lite/\(uBlockLite)")
+        )
+        let withQuery = try #require(URL(string: "https://chromewebstore.google.com/detail/\(uBlockLite)?hl=en"))
+        let withTab = try #require(URL(string: "https://chromewebstore.google.com/detail/x/\(uBlockLite)/reviews"))
+        #expect(ChromeWebStore.extensionID(fromStorePage: withSlug) == uBlockLite)
+        #expect(ChromeWebStore.extensionID(fromStorePage: withQuery) == uBlockLite)
+        #expect(ChromeWebStore.extensionID(fromStorePage: withTab) == uBlockLite)
+    }
+
+    @Test func ignoresOtherPagesAndSites() throws {
+        let home = try #require(URL(string: "https://chromewebstore.google.com/"))
+        let otherSite = try #require(URL(string: "https://example.com/detail/x/\(uBlockLite)"))
+        let plainHTTP = try #require(URL(string: "http://chromewebstore.google.com/detail/x/\(uBlockLite)"))
+        #expect(ChromeWebStore.extensionID(fromStorePage: home) == nil)
+        #expect(ChromeWebStore.extensionID(fromStorePage: otherSite) == nil)
+        #expect(ChromeWebStore.extensionID(fromStorePage: plainHTTP) == nil)
+    }
+
+    @Test func validatesExtensionIDs() {
+        #expect(ChromeWebStore.isValidExtensionID(uBlockLite))
+        #expect(!ChromeWebStore.isValidExtensionID("ddkjiahejlhfcafbddmgiahcphecmpf"))
+        #expect(!ChromeWebStore.isValidExtensionID("ddkjiahejlhfcafbddmgiahcphecmpfz"))
+        #expect(!ChromeWebStore.isValidExtensionID("ddkjiahejlhfcafbddmgiahcphecmpf'"))
+    }
+
+    @Test func onlyTheStoreOriginIsTrusted() {
+        #expect(ChromeWebStore.isStoreOrigin(scheme: "https", host: "chromewebstore.google.com", port: 0))
+        #expect(!ChromeWebStore.isStoreOrigin(scheme: "http", host: "chromewebstore.google.com", port: 0))
+        #expect(!ChromeWebStore.isStoreOrigin(scheme: "https", host: "chromewebstore.google.com.evil.test", port: 0))
+        #expect(!ChromeWebStore.isStoreOrigin(scheme: "https", host: "chromewebstore.google.com", port: 8443))
+    }
+
+    @Test func parsesInstallRequests() {
+        #expect(ChromeWebStore.installRequestID(from: ["action": "install", "id": uBlockLite]) == uBlockLite)
+        #expect(ChromeWebStore.installRequestID(from: ["action": "remove", "id": uBlockLite]) == nil)
+        #expect(ChromeWebStore.installRequestID(from: ["action": "install", "id": "https://evil.test/x.crx"]) == nil)
+        #expect(ChromeWebStore.installRequestID(from: "install") == nil)
+    }
+
+    @Test func downloadURLKeepsTheNestedQueryEncoded() throws {
+        let url = try #require(ChromeWebStore.downloadURL(forExtensionID: uBlockLite))
+        #expect(url.host == "clients2.google.com")
+        #expect(url.absoluteString.hasSuffix("&x=id%3D\(uBlockLite)%26uc"))
+        let items = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+        #expect(items.first { $0.name == "x" }?.value == "id=\(uBlockLite)&uc")
+        #expect(ChromeWebStore.downloadURL(forExtensionID: "nope") == nil)
+    }
+
+    @Test func pageStateUpdatesOnlyAcceptKnownValues() {
+        #expect(ChromeWebStoreScript.stateUpdate(extensionID: uBlockLite, state: "installed") != nil)
+        #expect(ChromeWebStoreScript.stateUpdate(extensionID: uBlockLite, state: "'); alert(1); ('") == nil)
+        #expect(ChromeWebStoreScript.stateUpdate(extensionID: "x'); alert(1); ('", state: "installed") == nil)
+    }
+}
