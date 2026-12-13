@@ -113,6 +113,12 @@ struct TabItem: View {
             )
             tabTitle
             Spacer()
+            if tabManager.isInSplit(tab) {
+                Image(systemName: "rectangle.split.2x1")
+                    .font(.system(size: 11))
+                    .foregroundColor(textColor.opacity(0.7))
+                    .help("In Split View")
+            }
             actionButton
         }
         .onAppear {
@@ -228,6 +234,17 @@ struct TabItem: View {
             Label("Duplicate Tab", systemImage: "doc.on.doc")
         }
         .disabled(!tab.isWebViewReady)
+
+        if tabManager.isInSplit(tab) {
+            Button(action: tabManager.closeSplitView) {
+                Label("Close Split View", systemImage: "rectangle")
+            }
+        } else {
+            Button(action: { tabManager.openInSplitView(tab) }) {
+                Label("Open in Split View", systemImage: "rectangle.split.2x1")
+            }
+            .disabled(tabManager.activeTab == nil || tabManager.isActive(tab))
+        }
 
         Divider()
 

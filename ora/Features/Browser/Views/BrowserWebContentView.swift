@@ -27,17 +27,24 @@ struct BrowserWebContentView: View {
             }
 
             ZStack {
-                // Recently used tabs stay attached under the active one
-                // (hidden, not clickable), so switching back to them shows
-                // the page as it was instead of re-rendering it.
-                ForEach(layerTabs, id: \.id) { layerTab in
-                    let isActive = layerTab.id == tab.id
-                    BrowserTabLayer(tab: layerTab, isActive: isActive)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .opacity(isActive ? 1 : 0)
-                        .allowsHitTesting(isActive)
-                        .accessibilityHidden(!isActive)
-                        .zIndex(isActive ? 1 : 0)
+                if let splitTabs = tabManager.splitTabs {
+                    // A page can only be in one place: while split, the two
+                    // split pages get their own panes and the stack of recently
+                    // used tabs is left out (the-ora/browser#167).
+                    TabSplitPanesView(left: splitTabs.left, right: splitTabs.right)
+                } else {
+                    // Recently used tabs stay attached under the active one
+                    // (hidden, not clickable), so switching back to them shows
+                    // the page as it was instead of re-rendering it.
+                    ForEach(layerTabs, id: \.id) { layerTab in
+                        let isActive = layerTab.id == tab.id
+                        BrowserTabLayer(tab: layerTab, isActive: isActive)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .opacity(isActive ? 1 : 0)
+                            .allowsHitTesting(isActive)
+                            .accessibilityHidden(!isActive)
+                            .zIndex(isActive ? 1 : 0)
+                    }
                 }
 
                 if appState.isURLBarEditing {
@@ -69,6 +76,8 @@ struct BrowserTabLayer: View {
     @EnvironmentObject private var appState: AppState
     let tab: Tab
     let isActive: Bool
+    var isFocused: Bool = true
+    var onMouseDown: (() -> Void)?
 
     var body: some View {
         if tab.isWebViewReady {
@@ -88,30 +97,36 @@ struct BrowserTabLayer: View {
                 )
                 .id(tab.id)
             } else if let page = tab.browserPage {
-                BrowserPageView(page: page, isActive: isActive).id(tab.id)
-                    .overlay(alignment: .topLeading) {
-                        if let triggerState = tab.passwordTriggerOverlayState {
-                            PasswordAutofillTriggerView(overlay: triggerState, tab: tab)
-                        }
+                BrowserPageView(
+                    page: page,
+                    isActive: isActive,
+                    isFocused: isFocused,
+                    onMouseDown: onMouseDown
+                )
+                .id(tab.id)
+                .overlay(alignment: .topLeading) {
+                    if let triggerState = tab.passwordTriggerOverlayState {
+                        PasswordAutofillTriggerView(overlay: triggerState, tab: tab)
                     }
-                    .overlay(alignment: .topLeading) {
-                        if let passwordOverlayState = tab.passwordOverlayState {
-                            PasswordAutofillOverlayView(overlay: passwordOverlayState, tab: tab)
-                        }
+                }
+                .overlay(alignment: .topLeading) {
+                    if let passwordOverlayState = tab.passwordOverlayState {
+                        PasswordAutofillOverlayView(overlay: passwordOverlayState, tab: tab)
                     }
-                    .overlay(alignment: .topTrailing) {
-                        if appState.showFinderIn == tab.id {
-                            FindView(page: page)
-                                .padding(.top, 16)
-                                .padding(.trailing, 16)
-                        }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if appState.showFinderIn == tab.id {
+                        FindView(page: page)
+                            .padding(.top, 16)
+                            .padding(.trailing, 16)
                     }
-                    .overlay(alignment: .bottomLeading) {
-                        if let hovered = tab.hoveredLinkURL, !hovered.isEmpty {
-                            LinkPreview(text: hovered)
-                        }
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if let hovered = tab.hoveredLinkURL, !hovered.isEmpty {
+                        LinkPreview(text: hovered)
                     }
-                    .animation(.easeOut(duration: 0.12), value: tab.hoveredLinkURL)
+                }
+                .animation(.easeOut(duration: 0.12), value: tab.hoveredLinkURL)
             } else {
                 ZStack {
                     Rectangle().fill(theme.background)
