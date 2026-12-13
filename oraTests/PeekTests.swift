@@ -54,8 +54,11 @@ struct PeekLinkTriggerTests {
 
 @MainActor
 struct PeekControllerTests {
-    private let url = URL(string: "about:blank")!
     private let spaceID = UUID()
+
+    private func blankURL() throws -> URL {
+        try #require(URL(string: "about:blank"))
+    }
 
     /// Records the pages Peek tears down.
     private final class Disposals {
@@ -74,7 +77,8 @@ struct PeekControllerTests {
         )
     }
 
-    @Test func openingShowsTheLinkInTheTabsSpaceAndPrivacyMode() {
+    @Test func openingShowsTheLinkInTheTabsSpaceAndPrivacyMode() throws {
+        let url = try blankURL()
         let controller = makeController(Disposals())
 
         let session = controller.open(url: url, spaceID: spaceID, isPrivate: true, sourceTab: nil)
@@ -88,7 +92,8 @@ struct PeekControllerTests {
         controller.close()
     }
 
-    @Test func openingAnotherLinkReplacesThePeekAndTearsItDown() {
+    @Test func openingAnotherLinkReplacesThePeekAndTearsItDown() throws {
+        let url = try blankURL()
         let disposals = Disposals()
         let controller = makeController(disposals)
 
@@ -101,7 +106,8 @@ struct PeekControllerTests {
         controller.close()
     }
 
-    @Test func closingTearsThePageDown() {
+    @Test func closingTearsThePageDown() throws {
+        let url = try blankURL()
         let disposals = Disposals()
         let controller = makeController(disposals)
         let session = controller.open(url: url, spaceID: spaceID, isPrivate: true, sourceTab: nil)
@@ -127,7 +133,8 @@ struct PeekControllerTests {
 
     /// "Open in New Tab" keeps the page: it must not be torn down, and Peek
     /// must stop receiving its events.
-    @Test func detachingKeepsThePageAlive() {
+    @Test func detachingKeepsThePageAlive() throws {
+        let url = try blankURL()
         let disposals = Disposals()
         let controller = makeController(disposals)
         let session = controller.open(url: url, spaceID: spaceID, isPrivate: true, sourceTab: nil)
@@ -142,10 +149,11 @@ struct PeekControllerTests {
         session.page.teardown()
     }
 
-    @Test func navigationUpdatesTheHeader() {
+    @Test func navigationUpdatesTheHeader() throws {
+        let url = try blankURL()
         let controller = makeController(Disposals())
         let session = controller.open(url: url, spaceID: spaceID, isPrivate: true, sourceTab: nil)
-        let destination = URL(string: "https://www.example.com/story")!
+        let destination = try #require(URL(string: "https://www.example.com/story"))
 
         session.pageDelegate?.browserPage(
             session.page,
@@ -165,10 +173,11 @@ struct PeekControllerTests {
         controller.close()
     }
 
-    @Test func theHostStandsInForAMissingTitle() {
+    @Test func theHostStandsInForAMissingTitle() throws {
+        let url = try blankURL()
         let controller = makeController(Disposals())
         let session = controller.open(url: url, spaceID: spaceID, isPrivate: true, sourceTab: nil)
-        session.url = URL(string: "https://www.example.com/a")!
+        session.url = try #require(URL(string: "https://www.example.com/a"))
 
         #expect(session.displayTitle == "example.com")
         controller.close()
