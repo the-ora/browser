@@ -12,6 +12,23 @@ final class TabBrowserPageDelegate: BrowserPageDelegate {
         _ page: BrowserPage,
         decidePolicyFor navigationAction: BrowserNavigationAction
     ) -> BrowserNavigationActionDisposition {
+        let shouldPeek = PeekLinkTrigger.shouldPeek(
+            modifierFlags: navigationAction.modifierFlags,
+            isLinkActivation: navigationAction.isLinkActivation,
+            url: navigationAction.request.url
+        )
+        if shouldPeek, let url = navigationAction.request.url, let tab, let tabManager = tab.tabManager {
+            MainActor.assumeIsolated {
+                _ = tabManager.peekController.open(
+                    url: url,
+                    spaceID: tab.container.id,
+                    isPrivate: tab.isPrivate,
+                    sourceTab: tab
+                )
+            }
+            return .cancel
+        }
+
         guard navigationAction.modifierFlags.contains(.command),
               let url = navigationAction.request.url,
               let tab,

@@ -189,6 +189,11 @@ struct BrowserPageView: NSViewRepresentable {
     let page: BrowserPage
     /// False for the recently used tabs kept attached under the active one.
     var isActive: Bool = true
+    /// Rounds the page's corners (Peek shows the page as a card).
+    var cornerRadius: CGFloat = 0
+    /// What Escape does when the page leaves it unhandled. Defaults to
+    /// stopping a page that is loading.
+    var onCancelOperation: (() -> Void)?
     @EnvironmentObject var tabManager: TabManager
     @EnvironmentObject var historyManager: HistoryManager
     @EnvironmentObject var privacyMode: PrivacyMode
@@ -207,7 +212,8 @@ struct BrowserPageView: NSViewRepresentable {
         context.coordinator.update(page: page, contentView: contentView, isActive: isActive)
         hostView.isFrontPage = isActive
         hostView.host(contentView: contentView)
-        hostView.cancelOperationHandler = Self.cancelOperationHandler(for: page)
+        hostView.cancelOperationHandler = onCancelOperation ?? Self.cancelOperationHandler(for: page)
+        applyCornerRadius(to: hostView)
         return hostView
     }
 
@@ -217,13 +223,21 @@ struct BrowserPageView: NSViewRepresentable {
         context.coordinator.update(page: page, contentView: contentView, isActive: isActive)
         nsView.isFrontPage = isActive
         nsView.host(contentView: contentView)
-        nsView.cancelOperationHandler = Self.cancelOperationHandler(for: page)
+        nsView.cancelOperationHandler = onCancelOperation ?? Self.cancelOperationHandler(for: page)
+        applyCornerRadius(to: nsView)
 
         if isActive, !wasActive {
             nsView.takeKeyboardFocusFromOtherPages()
         } else if !isActive {
             nsView.resignKeyboardFocusLater()
         }
+    }
+
+    private func applyCornerRadius(to hostView: BrowserPageHostView) {
+        // SwiftUI's clip shapes don't reach into AppKit views: the host's
+        // layer has to clip the page itself.
+        hostView.layer?.cornerRadius = cornerRadius
+        hostView.layer?.masksToBounds = cornerRadius > 0
     }
 
     /// Like Safari, Escape stops a page that is still loading, and leaves a

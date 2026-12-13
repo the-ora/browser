@@ -5,6 +5,7 @@ struct BrowserWebContentView: View {
     @EnvironmentObject var tabManager: TabManager
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var toolbarManager: ToolbarManager
+    @EnvironmentObject private var peekController: PeekController
     let tab: Tab
 
     var body: some View {
@@ -32,7 +33,9 @@ struct BrowserWebContentView: View {
                 // the page as it was instead of re-rendering it.
                 ForEach(layerTabs, id: \.id) { layerTab in
                     let isActive = layerTab.id == tab.id
-                    BrowserTabLayer(tab: layerTab, isActive: isActive)
+                    // Under Peek the tab's page stays visible but no longer
+                    // takes the keyboard or mouse buttons.
+                    BrowserTabLayer(tab: layerTab, isActive: isActive && !peekController.isPresented)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .opacity(isActive ? 1 : 0)
                         .allowsHitTesting(isActive)
@@ -52,9 +55,35 @@ struct BrowserWebContentView: View {
                         .transition(.opacity)
                         .zIndex(2)
                 }
+
+                if let peekSession = peekController.session {
+                    PeekOverlayView(
+                        session: peekSession,
+                        onClose: {
+                            withAnimation(.easeOut(duration: 0.15)) {
+                                peekController.close()
+                            }
+                        },
+                        onOpenInNewTab: {
+                            // Not animated: the page moves into the new tab
+                            // right away, it must not linger in Peek too.
+                            tabManager.openPeekInNewTab()
+                        }
+                    )
+                    .id(peekSession.id)
+                    .transition(.opacity)
+                    .zIndex(3)
+                }
             }
         }
         .animation(.easeOut(duration: 0.2), value: appState.isURLBarEditing)
+        // Peek belongs to the tab it was opened over.
+        .onChange(of: tab.id) {
+            peekController.close()
+        }
+        .onDisappear {
+            peekController.close()
+        }
     }
 
     private var layerTabs: [Tab] {
