@@ -83,10 +83,20 @@ private struct ExtensionActionButton: NSViewRepresentable {
 
     private func configure(_ button: NSButton) {
         let action = manager.action(for: installed, tab: tab)
-        button.image = action?.icon(for: Self.iconSize) ?? installed.webExtension.icon(for: Self.iconSize)
+        let icon = action?.icon(for: Self.iconSize) ?? installed.webExtension.icon(for: Self.iconSize)
+        button.image = icon.map(Self.sized)
         let label = action?.label ?? ""
         button.toolTip = label.isEmpty ? installed.displayName : label
         button.isEnabled = action?.isEnabled ?? true
+    }
+
+    /// WebKit can return an icon at its pixel size (a 38 px image is 38 pt),
+    /// which the button would draw larger than the others. Every icon is
+    /// drawn at the same point size; the copy keeps WebKit's image untouched.
+    private static func sized(_ icon: NSImage) -> NSImage {
+        guard icon.size != iconSize, let copy = icon.copy() as? NSImage else { return icon }
+        copy.size = iconSize
+        return copy
     }
 
     @MainActor
