@@ -18,10 +18,14 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     init(
         profile: BrowserEngineProfile,
         configuration: BrowserPageConfiguration,
-        delegate: BrowserPageDelegate?
+        delegate: BrowserPageDelegate?,
+        webExtensionController: AnyObject? = nil
     ) {
         let webConfiguration = WKWebViewConfiguration()
         webConfiguration.websiteDataStore = profile.dataStore
+        if #available(macOS 15.4, *), let controller = webExtensionController as? WKWebExtensionController {
+            webConfiguration.webExtensionController = controller
+        }
         webConfiguration.allowsAirPlayForMediaPlayback = configuration.allowsAirPlayForMediaPlayback
         webConfiguration.preferences.setValue(
             configuration.allowsInspectableDebugging,
@@ -89,6 +93,19 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
 
     var contentView: NSView {
         webView
+    }
+
+    /// The underlying web view, for `WKWebExtensionTab.webView(for:)` only:
+    /// WebKit needs it to inject content scripts and route extension APIs.
+    /// Everything else should go through `BrowserPage`'s own API.
+    @available(macOS 15.4, *)
+    var webViewForWebExtensions: WKWebView {
+        webView
+    }
+
+    var hasWebExtensionController: Bool {
+        guard #available(macOS 15.4, *) else { return false }
+        return webView.configuration.webExtensionController != nil
     }
 
     var window: NSWindow? {
@@ -234,9 +251,15 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        let origin = message.frameInfo.securityOrigin
         delegate?.browserPage(
             self,
-            didReceiveScriptMessage: BrowserScriptMessage(name: message.name, body: message.body)
+            didReceiveScriptMessage: BrowserScriptMessage(
+                name: message.name,
+                body: message.body,
+                isMainFrame: message.frameInfo.isMainFrame,
+                frameOrigin: BrowserFrameOrigin(scheme: origin.protocol, host: origin.host, port: origin.port)
+            )
         )
     }
 

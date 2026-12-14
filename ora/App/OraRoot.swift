@@ -107,8 +107,14 @@ struct OraRoot: View {
             .modelContext(downloadContext)
             .withTheme()
             .enableInjection()
+            .onDisappear {
+                WebExtensionsBridge.unregisterWindow(for: tabManager)
+            }
             .onAppear {
                 downloadManager.toastManager = toastManager
+                if !privacyMode.isPrivate {
+                    WebExtensionsBridge.registerWindow(for: tabManager)
+                }
                 Task {
                     let containerIDs = await MainActor.run {
                         (try? tabContext.fetch(FetchDescriptor<TabContainer>()))?.map(\.id) ?? []

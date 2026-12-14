@@ -22,6 +22,18 @@ struct BrowserUserScript {
 struct BrowserScriptMessage {
     let name: String
     let body: Any?
+    /// Whether the message came from the page's main frame (not an iframe).
+    var isMainFrame = false
+    /// Origin of the frame that sent the message, for handlers that only
+    /// trust specific sites.
+    var frameOrigin: BrowserFrameOrigin?
+}
+
+struct BrowserFrameOrigin: Equatable {
+    let scheme: String
+    let host: String
+    /// 0 when the origin uses its scheme's default port.
+    let port: Int
 }
 
 struct BrowserOpenPanelOptions {

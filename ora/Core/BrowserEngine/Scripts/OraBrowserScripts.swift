@@ -152,12 +152,16 @@ enum OraBrowserScripts {
             return null;
         }
 
+        // Only when it changes: this runs on DOM changes, and a page that
+        // rewrites its DOM in a loop would otherwise flood the app.
+        let lastCaps = null;
         function caps() {
-            post({
-                type: 'caps',
-                hasNext: !!findNextButton(),
-                hasPrevious: !!findPrevButton()
-            });
+            const hasNext = !!findNextButton();
+            const hasPrevious = !!findPrevButton();
+            const key = hasNext + ',' + hasPrevious;
+            if (key === lastCaps) return;
+            lastCaps = key;
+            post({ type: 'caps', hasNext: hasNext, hasPrevious: hasPrevious });
         }
 
         const stateFrom = (element) => ({
@@ -238,7 +242,17 @@ enum OraBrowserScripts {
             caps();
         }
 
-        const observer = new MutationObserver(scan);
+        // Batch DOM changes into one scan, at most every 200 ms.
+        let scanTimer = null;
+        function scheduleScan() {
+            if (scanTimer !== null) return;
+            scanTimer = setTimeout(() => {
+                scanTimer = null;
+                scan();
+            }, 200);
+        }
+
+        const observer = new MutationObserver(scheduleScan);
         observer.observe(document.documentElement, { childList: true, subtree: true });
         scan();
 

@@ -229,6 +229,10 @@ struct URLBar: View {
                 }
                 .zIndex(1)
 
+                if !privacyMode.isPrivate {
+                    ExtensionToolbarButtons(tab: tab)
+                }
+
                 URLBarMenuButton(
                     foregroundColor: buttonForegroundColor,
                     onShare: { sourceView, sourceRect in

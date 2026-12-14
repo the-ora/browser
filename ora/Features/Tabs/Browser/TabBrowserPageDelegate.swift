@@ -100,6 +100,7 @@ final class TabBrowserPageDelegate: BrowserPageDelegate {
             progressResetWorkItem = workItem
             DispatchQueue.main.asyncAfter(deadline: .now() + 3.0, execute: workItem)
         }
+        WebExtensionsBridge.tabDidChangeProperties(tab)
     }
 
     func browserPage(_ page: BrowserPage, didFailNavigationWith error: Error, failingURL: URL?) {
@@ -121,6 +122,8 @@ final class TabBrowserPageDelegate: BrowserPageDelegate {
             if let body = message.body as? String {
                 passwordCoordinator?.handleMessage(body, pageURL: page.currentURL)
             }
+        case ChromeWebStore.messageName:
+            WebExtensionsBridge.handleChromeWebStoreMessage(message, page: page, tab: tab)
         default:
             break
         }

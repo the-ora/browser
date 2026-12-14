@@ -215,7 +215,9 @@ class Tab: ObservableObject, Identifiable {
         let engine = BrowserEngine.shared
         let profile = engine.makeProfile(identifier: container.id, isPrivate: isPrivate)
         let privacySettings = SettingsStore.shared.privacySettings(for: container.id)
-        let userScripts = OraBrowserScripts.userScripts() + BrowserPrivacyService.privacyScripts(for: privacySettings)
+        let userScripts = OraBrowserScripts.userScripts()
+            + BrowserPrivacyService.privacyScripts(for: privacySettings)
+            + ChromeWebStoreScript.userScripts(isPrivate: isPrivate)
         let page = engine.makePage(
             profile: profile,
             configuration: BrowserPageConfiguration.oraDefault(
@@ -232,6 +234,7 @@ class Tab: ObservableObject, Identifiable {
         self.isWebViewReady = false
         self.setupBrowserPageDelegate(for: page)
         self.syncBackgroundColorFromHex()
+        WebExtensionsBridge.tabDidCreatePage(self)
         // Load after a short delay to ensure layout
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) {
             let url = if self.type != .normal {
@@ -243,6 +246,9 @@ class Tab: ObservableObject, Identifiable {
             self.isWebViewReady = true
         }
     }
+
+    /// How long closing a tab waits for its page to pause media before tearing it down anyway.
+    static let stopMediaTimeout: TimeInterval = 1
 
     func stopMedia(completed: @escaping () -> Void) {
         guard let page = browserPage else {
@@ -262,15 +268,25 @@ class Tab: ObservableObject, Identifiable {
             } catch (e) {}
         });
         """
-        page.evaluateJavaScript(js) { [weak self] _, _ in
-            page.closeMediaPresentations {
-                page.teardown()
-                if self?.browserPage === page {
-                    self?.browserPage = nil
-                    self?.pageDelegate = nil
-                }
-                completed()
+        // A hung page never answers the script, and the tab would never close.
+        // Tear it down anyway after a short wait; whichever comes first wins.
+        var isFinished = false
+        let finish = { [weak self] in
+            guard !isFinished else { return }
+            isFinished = true
+            if let self, self.browserPage === page {
+                WebExtensionsBridge.tabWillTearDownPage(self)
             }
+            page.teardown()
+            if self?.browserPage === page {
+                self?.browserPage = nil
+                self?.pageDelegate = nil
+            }
+            completed()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.stopMediaTimeout, execute: finish)
+        page.evaluateJavaScript(js) { _, _ in
+            page.closeMediaPresentations(completion: finish)
         }
     }
 
@@ -303,6 +319,9 @@ class Tab: ObservableObject, Identifiable {
     }
 
     func destroyWebView() {
+        if browserPage != nil {
+            WebExtensionsBridge.tabWillTearDownPage(self)
+        }
         browserPage?.teardown()
         browserPage = nil
         pageDelegate = nil
