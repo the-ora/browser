@@ -30,7 +30,7 @@ enum DevicePreset: String, CaseIterable, Identifiable {
         }
     }
 
-    // Returns the name used in MCP tool output.
+    // Returns a short machine name, such as iphone-pro-max.
     var toolName: String {
         switch self {
         case .iPhoneSE: "iphone-se"

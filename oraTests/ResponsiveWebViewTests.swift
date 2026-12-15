@@ -27,7 +27,7 @@ struct ResponsiveWebViewTests {
         #expect(try await evaluate("innerWidth", in: webView) as? Int == 390)
         #expect(try await evaluate("innerHeight", in: webView) as? Int == 844)
         #expect(try await evaluate("navigator.userAgent", in: webView) as? String == DevicePreset.iPhoneUserAgent)
-        #expect(abs(WebKitInputEvents.pageScale(webView) - fit.zoom) < 0.0001)
+        #expect(abs(ViewportMapping.pageScale(pageZoom: webView.pageZoom, magnification: webView.magnification) - fit.zoom) < 0.0001)
 
         store.set(nil, tabID: tabID, page: page)
         #expect(await store.waitUntilApplied(tabID: tabID, page: page))
