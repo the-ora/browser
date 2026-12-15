@@ -215,6 +215,24 @@ struct OraRoot: View {
                         tabManager.activeTab?.reload()
                     }
                 }
+                NotificationCenter.default.addObserver(forName: .zoomIn, object: nil, queue: .main) { note in
+                    Task { @MainActor in
+                        guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
+                        tabManager.activeTab?.zoomIn()
+                    }
+                }
+                NotificationCenter.default.addObserver(forName: .zoomOut, object: nil, queue: .main) { note in
+                    Task { @MainActor in
+                        guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
+                        tabManager.activeTab?.zoomOut()
+                    }
+                }
+                NotificationCenter.default.addObserver(forName: .resetZoom, object: nil, queue: .main) { note in
+                    Task { @MainActor in
+                        guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
+                        tabManager.activeTab?.resetZoom()
+                    }
+                }
                 NotificationCenter.default.addObserver(forName: .goBack, object: nil, queue: .main) { note in
                     Task { @MainActor in
                         guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
