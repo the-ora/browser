@@ -31,6 +31,7 @@ struct OraRoot: View {
     let historyContext: ModelContext
     let downloadContext: ModelContext
     @State private var window: NSWindow?
+    @State private var commandObservers: [NSObjectProtocol] = []
 
     init(isPrivate: Bool = false) {
         _privacyMode = StateObject(wrappedValue: PrivacyMode(isPrivate: isPrivate))
@@ -107,7 +108,9 @@ struct OraRoot: View {
             .modelContext(downloadContext)
             .withTheme()
             .enableInjection()
+            .onDisappear { removeCommandObservers() }
             .onAppear {
+                removeCommandObservers()
                 downloadManager.toastManager = toastManager
                 Task {
                     let containerIDs = await MainActor.run {
@@ -149,8 +152,8 @@ struct OraRoot: View {
                 }
 
                 // Cmd+Q quit confirmation
-                NotificationCenter.default.addObserver(forName: .quitRequested, object: nil, queue: .main) { note in
-                    guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
+                observeCommand(.quitRequested) { note in
+                    guard isForThisWindow(note) else { return }
                     guard window != nil else {
                         NSApp.reply(toApplicationShouldTerminate: true)
                         return
@@ -171,99 +174,99 @@ struct OraRoot: View {
                         updateService.checkForUpdatesInBackground()
                     }
                 }
-                NotificationCenter.default.addObserver(forName: .showLauncher, object: nil, queue: .main) { note in
+                observeCommand(.showLauncher) { note in
                     Task { @MainActor in
-                        guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
+                        guard isForThisWindow(note) else { return }
                         if tabManager.activeTab != nil {
                             appState.showLauncher.toggle()
                         }
                     }
                 }
-                NotificationCenter.default.addObserver(forName: .closeActiveTab, object: nil, queue: .main) { note in
+                observeCommand(.closeActiveTab) { note in
                     Task { @MainActor in
-                        guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
+                        guard isForThisWindow(note) else { return }
                         tabManager.closeActiveTab()
                     }
                 }
-                NotificationCenter.default.addObserver(forName: .restoreLastTab, object: nil, queue: .main) { note in
+                observeCommand(.restoreLastTab) { note in
                     Task { @MainActor in
-                        guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
+                        guard isForThisWindow(note) else { return }
                         tabManager.restoreLastTab()
                     }
                 }
-                NotificationCenter.default.addObserver(forName: .findInPage, object: nil, queue: .main) { note in
+                observeCommand(.findInPage) { note in
                     Task { @MainActor in
-                        guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
+                        guard isForThisWindow(note) else { return }
                         if let activeTab = tabManager.activeTab {
                             appState.showFinderIn = activeTab.id
                         }
                     }
                 }
-                NotificationCenter.default.addObserver(forName: .toggleFullURL, object: nil, queue: .main) { note in
-                    guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
+                observeCommand(.toggleFullURL) { note in
+                    guard isForThisWindow(note) else { return }
                     toolbarManager.showFullURL.toggle()
                 }
-                NotificationCenter.default.addObserver(forName: .toggleToolbar, object: nil, queue: .main) { note in
-                    guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
+                observeCommand(.toggleToolbar) { note in
+                    guard isForThisWindow(note) else { return }
                     withAnimation(.easeInOut(duration: 0.2)) {
                         toolbarManager.isToolbarHidden.toggle()
                     }
                 }
-                NotificationCenter.default.addObserver(forName: .reloadPage, object: nil, queue: .main) { note in
+                observeCommand(.reloadPage) { note in
                     Task { @MainActor in
-                        guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
+                        guard isForThisWindow(note) else { return }
                         tabManager.activeTab?.reload()
                     }
                 }
-                NotificationCenter.default.addObserver(forName: .goBack, object: nil, queue: .main) { note in
+                observeCommand(.goBack) { note in
                     Task { @MainActor in
-                        guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
+                        guard isForThisWindow(note) else { return }
                         tabManager.activeTab?.goBack()
                     }
                 }
-                NotificationCenter.default.addObserver(forName: .goForward, object: nil, queue: .main) { note in
+                observeCommand(.goForward) { note in
                     Task { @MainActor in
-                        guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
+                        guard isForThisWindow(note) else { return }
                         tabManager.activeTab?.goForward()
                     }
                 }
-                NotificationCenter.default.addObserver(forName: .togglePinTab, object: nil, queue: .main) { note in
+                observeCommand(.togglePinTab) { note in
                     Task { @MainActor in
-                        guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
+                        guard isForThisWindow(note) else { return }
                         if let tab = tabManager.activeTab {
                             tabManager.togglePinTab(tab)
                         }
                     }
                 }
-                NotificationCenter.default.addObserver(forName: .nextTab, object: nil, queue: .main) { note in
-                    guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
+                observeCommand(.nextTab) { note in
+                    guard isForThisWindow(note) else { return }
                     appState.isFloatingTabSwitchVisible = true
                 }
-                NotificationCenter.default.addObserver(forName: .previousTab, object: nil, queue: .main) { note in
-                    guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
+                observeCommand(.previousTab) { note in
+                    guard isForThisWindow(note) else { return }
                     appState.isFloatingTabSwitchVisible = true
                 }
-                NotificationCenter.default.addObserver(forName: .setAppearance, object: nil, queue: .main) { note in
-                    guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
+                observeCommand(.setAppearance) { note in
+                    guard isForThisWindow(note) else { return }
                     if let raw = note.userInfo?["appearance"] as? String,
                        let mode = AppAppearance(rawValue: raw)
                     {
                         AppearanceManager.shared.appearance = mode
                     }
                 }
-                NotificationCenter.default.addObserver(forName: .checkForUpdates, object: nil, queue: .main) { note in
-                    guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
+                observeCommand(.checkForUpdates) { note in
+                    guard isForThisWindow(note) else { return }
                     updateService.checkForUpdates()
                 }
-                NotificationCenter.default.addObserver(forName: .selectTabAtIndex, object: nil, queue: .main) { note in
+                observeCommand(.selectTabAtIndex) { note in
                     Task { @MainActor in
-                        guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
+                        guard isForThisWindow(note) else { return }
                         if let index = note.userInfo?["index"] as? Int {
                             tabManager.selectTabAtIndex(index)
                         }
                     }
                 }
-                NotificationCenter.default.addObserver(forName: .openURL, object: nil, queue: .main) { note in
+                observeCommand(.openURL) { note in
                     Task { @MainActor in
                         let targetWindow = window ?? NSApp.keyWindow
                         if let sender = note.object as? NSWindow {
@@ -282,58 +285,74 @@ struct OraRoot: View {
                     }
                 }
 
-                NotificationCenter.default
-                    .addObserver(forName: .spacePrivacySettingsChanged, object: nil, queue: .main) { note in
-                        Task { @MainActor in
-                            guard let containerId = note.userInfo?["containerId"] as? UUID else { return }
-                            tabManager.refreshPrivacySettings(for: containerId)
-                        }
+                observeCommand(.spacePrivacySettingsChanged) { note in
+                    Task { @MainActor in
+                        guard let containerId = note.userInfo?["containerId"] as? UUID else { return }
+                        tabManager.refreshPrivacySettings(for: containerId)
                     }
+                }
 
                 // Clear cache and reload
-                NotificationCenter.default
-                    .addObserver(forName: .clearCacheAndReload, object: nil, queue: .main) { note in
-                        Task { @MainActor in
-                            guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
-                            if let activeTab = tabManager.activeTab {
-                                let host = activeTab.url.host ?? ""
-                                let domain = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-                                PrivacyService
-                                    .clearCacheForHost(
-                                        for: domain,
-                                        container: activeTab.container
-                                    ) { [weak toastManager] in
-                                        DispatchQueue.main.async {
-                                            activeTab.reload()
-                                            toastManager?.show("Cache cleared for \(domain)", icon: .system("trash"))
-                                        }
+                observeCommand(.clearCacheAndReload) { note in
+                    Task { @MainActor in
+                        guard isForThisWindow(note) else { return }
+                        if let activeTab = tabManager.activeTab {
+                            let host = activeTab.url.host ?? ""
+                            let domain = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+                            PrivacyService
+                                .clearCacheForHost(
+                                    for: domain,
+                                    container: activeTab.container
+                                ) { [weak toastManager] in
+                                    DispatchQueue.main.async {
+                                        activeTab.reload()
+                                        toastManager?.show("Cache cleared for \(domain)", icon: .system("trash"))
                                     }
-                            }
+                                }
                         }
                     }
+                }
 
                 // Clear cookies and reload
-                NotificationCenter.default
-                    .addObserver(forName: .clearCookiesAndReload, object: nil, queue: .main) { note in
-                        Task { @MainActor in
-                            guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
+                observeCommand(.clearCookiesAndReload) { note in
+                    Task { @MainActor in
+                        guard isForThisWindow(note) else { return }
 
-                            if let activeTab = tabManager.activeTab {
-                                let host = activeTab.url.host ?? ""
-                                let domain = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-                                PrivacyService
-                                    .clearCookiesForHost(
-                                        for: host,
-                                        container: activeTab.container
-                                    ) { [weak toastManager] in
-                                        DispatchQueue.main.async {
-                                            activeTab.reload()
-                                            toastManager?.show("Cookies cleared for \(domain)", icon: .system("trash"))
-                                        }
+                        if let activeTab = tabManager.activeTab {
+                            let host = activeTab.url.host ?? ""
+                            let domain = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+                            PrivacyService
+                                .clearCookiesForHost(
+                                    for: host,
+                                    container: activeTab.container
+                                ) { [weak toastManager] in
+                                    DispatchQueue.main.async {
+                                        activeTab.reload()
+                                        toastManager?.show("Cookies cleared for \(domain)", icon: .system("trash"))
                                     }
-                            }
+                                }
                         }
                     }
+                }
             }
+    }
+
+    // Adds a menu command observer that this window removes when its view goes away.
+    private func observeCommand(_ name: Notification.Name, _ handler: @escaping (Notification) -> Void) {
+        commandObservers.append(
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main, using: handler)
+        )
+    }
+
+    // Tells whether a menu command notification is meant for this window.
+    private func isForThisWindow(_ note: Notification) -> Bool {
+        guard let window else { return false }
+        return note.object as? NSWindow === window
+    }
+
+    // Removes this window's menu command observers so a closed or re-shown window does not act twice.
+    private func removeCommandObservers() {
+        commandObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        commandObservers.removeAll()
     }
 }
