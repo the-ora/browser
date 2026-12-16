@@ -4,6 +4,7 @@ extension Notification.Name {
     static let toggleSidebar = Notification.Name("ToggleSidebar")
     static let toggleSidebarPosition = Notification.Name("ToggleSidebarPosition")
     static let copyAddressURL = Notification.Name("CopyAddressURL")
+    static let focusAddressBar = Notification.Name("FocusAddressBar")
 
     static let showLauncher = Notification.Name("ShowLauncher")
     static let closeActiveTab = Notification.Name("CloseActiveTab")

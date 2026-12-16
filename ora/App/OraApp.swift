@@ -8,6 +8,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Disable automatic window tabbing for all NSWindow instances
         NSWindow.allowsAutomaticWindowTabbing = false
         AppearanceManager.shared.updateAppearance()
+        RepeatedShortcutPassthrough.shared.start()
         #if DEBUG
             Bundle(path: "/Applications/InjectionIII.app/Contents/Resources/macOSInjection.bundle")?.load()
             Bundle(path: "/Applications/InjectionIII.app/Contents/Resources/macOSSwiftUISupport.bundle")?.load()
@@ -67,6 +68,9 @@ class AppState: ObservableObject {
     @Published var isFloatingTabSwitchVisible: Bool = false
     @Published var isFullscreen: Bool = false
     @Published var isURLBarEditing: Bool = false
+    /// Bumped by the Focus Address Bar command; the visible address bar
+    /// (toolbar URL bar or sidebar URL display) reacts to the change.
+    @Published var addressBarFocusRequest: Int = 0
 }
 
 @main

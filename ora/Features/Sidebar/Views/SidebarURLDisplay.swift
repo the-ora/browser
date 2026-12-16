@@ -109,15 +109,13 @@ struct SidebarURLDisplay: View {
             ConditionallyConcentricRectangle(cornerRadius: 10, style: .continuous)
                 .fill(theme.invertedSolidWindowBackgroundColor.opacity(isHovering ? 0.11 : 0.07))
         )
-        .overlay(
-            Button("") { openLauncher() }
-                .oraShortcut(KeyboardShortcuts.Address.focus)
-                .opacity(0)
-                .allowsHitTesting(false)
-                .disabled(
-                    !toolbarManager.isToolbarHidden || sidebarManager.sidebarPosition != .primary
-                )
-        )
+        // Focus Address Bar menu command (KeyboardShortcuts.Address.focus).
+        // The toolbar URL bar handles it unless the toolbar is hidden.
+        .onChange(of: appState.addressBarFocusRequest) { _, _ in
+            if toolbarManager.isToolbarHidden, sidebarManager.sidebarPosition == .primary {
+                openLauncher()
+            }
+        }
         .overlay(
             ConditionallyConcentricRectangle(cornerRadius: 10, style: .continuous)
                 .stroke(theme.invertedSolidWindowBackgroundColor.opacity(0.05), lineWidth: 1)
