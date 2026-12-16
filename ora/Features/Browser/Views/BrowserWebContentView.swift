@@ -70,6 +70,8 @@ struct BrowserWebContentView: View {
 struct BrowserTabLayer: View {
     @Environment(\.theme) var theme
     @EnvironmentObject private var appState: AppState
+    // Redraws the password overlays when a responsive fit changes the page zoom.
+    @ObservedObject private var responsiveStore = ResponsiveModeStore.shared
     let tab: Tab
     let isActive: Bool
 
@@ -91,31 +93,33 @@ struct BrowserTabLayer: View {
                 )
                 .id(tab.id)
             } else if let page = tab.browserPage {
-                ResponsivePageFrame(tabID: tab.id, page: page) { BrowserPageView(page: page, isActive: isActive) }
-                    .id(tab.id)
-                    .overlay(alignment: .topLeading) {
-                        if let triggerState = tab.passwordTriggerOverlayState {
-                            PasswordAutofillTriggerView(overlay: triggerState, tab: tab)
+                ResponsivePageFrame(tabID: tab.id, page: page) {
+                    BrowserPageView(page: page, isActive: isActive)
+                        .overlay(alignment: .topLeading) {
+                            if let triggerState = tab.passwordTriggerOverlayState {
+                                PasswordAutofillTriggerView(overlay: scaledToPage(triggerState, page: page), tab: tab)
+                            }
                         }
-                    }
-                    .overlay(alignment: .topLeading) {
-                        if let passwordOverlayState = tab.passwordOverlayState {
-                            PasswordAutofillOverlayView(overlay: passwordOverlayState, tab: tab)
+                        .overlay(alignment: .topLeading) {
+                            if let passwordOverlayState = tab.passwordOverlayState {
+                                PasswordAutofillOverlayView(overlay: scaledToPage(passwordOverlayState, page: page), tab: tab)
+                            }
                         }
+                }
+                .id(tab.id)
+                .overlay(alignment: .topTrailing) {
+                    if appState.showFinderIn == tab.id {
+                        FindView(page: page)
+                            .padding(.top, 16)
+                            .padding(.trailing, 16)
                     }
-                    .overlay(alignment: .topTrailing) {
-                        if appState.showFinderIn == tab.id {
-                            FindView(page: page)
-                                .padding(.top, 16)
-                                .padding(.trailing, 16)
-                        }
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if let hovered = tab.hoveredLinkURL, !hovered.isEmpty {
+                        LinkPreview(text: hovered)
                     }
-                    .overlay(alignment: .bottomLeading) {
-                        if let hovered = tab.hoveredLinkURL, !hovered.isEmpty {
-                            LinkPreview(text: hovered)
-                        }
-                    }
-                    .animation(.easeOut(duration: 0.12), value: tab.hoveredLinkURL)
+                }
+                .animation(.easeOut(duration: 0.12), value: tab.hoveredLinkURL)
             } else {
                 ZStack {
                     Rectangle().fill(theme.background)
@@ -130,5 +134,37 @@ struct BrowserTabLayer: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    // Converts a field rectangle in CSS px to the page's own frame, which starts at the overlays' origin.
+    private func scaledToPage(_ state: PasswordAutofillOverlayState, page: BrowserPage) -> PasswordAutofillOverlayState {
+        let scale = ViewportMapping.pageScale(pageZoom: page.pageZoom, magnification: 1)
+        return state.withFieldRect(ViewportMapping.viewRect(state.focus.rect.cgRect, scale: scale))
+    }
+}
+
+extension PasswordAutofillOverlayState {
+    // Returns the state with the focused field at another rectangle.
+    func withFieldRect(_ rect: CGRect) -> PasswordAutofillOverlayState {
+        PasswordAutofillOverlayState(
+            focus: PasswordBridgeFocusPayload(
+                fieldID: focus.fieldID,
+                hostname: focus.hostname,
+                action: focus.action,
+                fieldKind: focus.fieldKind,
+                usernameFieldID: focus.usernameFieldID,
+                passwordFieldIDs: focus.passwordFieldIDs,
+                rect: PasswordBridgeRect(
+                    originX: rect.minX,
+                    originY: rect.minY,
+                    width: rect.width,
+                    height: rect.height
+                )
+            ),
+            savedPasswordEntries: savedPasswordEntries,
+            emailSuggestions: emailSuggestions,
+            generatedPassword: generatedPassword,
+            selectedSuggestionIndex: selectedSuggestionIndex
+        )
     }
 }

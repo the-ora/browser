@@ -315,9 +315,15 @@ struct BrowserPageView: NSViewRepresentable {
                 return
             }
 
+            let cssLocation = ViewportMapping.cssPoint(
+                locationInContentView,
+                scale: ViewportMapping.pageScale(pageZoom: page.pageZoom, magnification: 1),
+                boundsHeight: contentView.bounds.height,
+                isFlipped: contentView.isFlipped
+            )
             let script = """
             (function() {
-                var element = document.elementFromPoint(\(locationInContentView.x), \(locationInContentView.y));
+                var element = document.elementFromPoint(\(cssLocation.x), \(cssLocation.y));
                 while (element && element.tagName !== 'A') {
                     element = element.parentElement;
                 }
