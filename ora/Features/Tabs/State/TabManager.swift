@@ -499,6 +499,7 @@ class TabManager: ObservableObject {
                 isPrivate: tab.isPrivate
             )
         }
+        tab.syncSiteZoom()
         tab.updateHeaderColor()
         try? modelContext.save()
     }
@@ -617,15 +618,6 @@ class TabManager: ObservableObject {
 
         let targetTab = allTabs[targetIndex]
         activateTab(targetTab)
-    }
-
-    /// Sets the saved zoom on every other tab of the site.
-    func applySiteZoom(toTabsOn host: String, except tabID: UUID) {
-        for container in fetchContainers() {
-            for tab in container.tabs where tab.id != tabID && SiteZoomStore.host(for: tab.url) == host {
-                tab.applySiteZoom(for: tab.url)
-            }
-        }
     }
 
     private func fetchContainers() -> [TabContainer] {

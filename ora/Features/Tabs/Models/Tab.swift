@@ -52,6 +52,8 @@ class Tab: ObservableObject, Identifiable {
     @Transient var isPrivate: Bool = false
     @Transient @Published var pageZoom: CGFloat = ZoomLevels.actualSize
     @Transient var privateZoomHost: String?
+    @Transient var zoomHost: String?
+    @Transient var isZoomBlocked = false
     @Transient var passwordCoordinator: PasswordAutofillCoordinator?
     @Transient @Published var passwordOverlayState: PasswordAutofillOverlayState?
     @Transient @Published var passwordTriggerOverlayState: PasswordAutofillOverlayState?
@@ -307,6 +309,7 @@ class Tab: ObservableObject, Identifiable {
     func destroyWebView() {
         browserPage?.teardown()
         browserPage = nil
+        isZoomBlocked = false
         pageDelegate = nil
         isWebViewReady = false
     }
@@ -379,9 +382,10 @@ class Tab: ObservableObject, Identifiable {
         changeZoom(to: ZoomLevels.actualSize)
     }
 
-    /// Sets the saved zoom of the URL's site on the page.
+    /// Sets the saved zoom of the committed page's site on the page.
     func applySiteZoom(for url: URL?) {
         let host = SiteZoomStore.host(for: url)
+        zoomHost = host
         // A private tab keeps its own zoom while it stays on the site it was zoomed on.
         if isPrivate, privateZoomHost != nil, host == privateZoomHost {
             setPageZoom(pageZoom)
@@ -391,10 +395,24 @@ class Tab: ObservableObject, Identifiable {
         setPageZoom(SiteZoomStore.shared.zoom(for: host))
     }
 
-    /// Zooms the page and, outside private windows, saves the zoom for every tab of the site.
+    /// Gives the page the saved zoom of its site when the page shows another zoom.
+    func syncSiteZoom() {
+        guard let page = browserPage, !isZoomBlocked else { return }
+        let host = zoomHost ?? SiteZoomStore.host(for: url)
+        if isPrivate, privateZoomHost != nil, host == privateZoomHost { return }
+        let shownZoom = page.pageZoom
+        if let zoom = SiteZoomPolicy.zoomToApply(pageZoom: shownZoom, savedZoom: SiteZoomStore.shared.zoom(for: host)) {
+            setPageZoom(zoom)
+        } else {
+            pageZoom = shownZoom
+        }
+    }
+
+    /// Zooms the page and, outside private windows, saves the zoom for the site of the committed page.
     @MainActor
     private func changeZoom(to zoom: CGFloat) {
-        let host = SiteZoomStore.host(for: url)
+        guard !isZoomBlocked else { return }
+        let host = SiteZoomPolicy.hostToSave(zoomHost: zoomHost, fallbackURL: url, isBlocked: isZoomBlocked)
         setPageZoom(zoom)
         if isPrivate {
             privateZoomHost = host
@@ -402,7 +420,6 @@ class Tab: ObservableObject, Identifiable {
         }
         guard let host else { return }
         SiteZoomStore.shared.setZoom(zoom, for: host)
-        tabManager?.applySiteZoom(toTabsOn: host, except: id)
     }
 
     private func setPageZoom(_ zoom: CGFloat) {
