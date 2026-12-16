@@ -7,6 +7,11 @@ final class TabBrowserPageDelegate: BrowserPageDelegate {
     weak var passwordCoordinator: PasswordAutofillCoordinator?
 
     private var progressResetWorkItem: DispatchWorkItem?
+    private var popups: [BrowserPopupWindowController] = []
+
+    deinit {
+        closePopups()
+    }
 
     func browserPage(
         _ page: BrowserPage,
@@ -203,6 +208,33 @@ final class TabBrowserPageDelegate: BrowserPageDelegate {
             } else if let tabManager = tab.tabManager {
                 tabManager.closeTab(tab: tab)
             }
+        }
+    }
+
+    func browserPage(_ page: BrowserPage, presentPopup popup: BrowserPage, features: BrowserWindowFeatures) -> Bool {
+        guard let tab else { return false }
+
+        let controller = BrowserPopupWindowController(
+            page: popup,
+            features: features,
+            tab: tab,
+            openerDelegate: self,
+            parentWindow: page.window
+        )
+        controller.onClose = { [weak self] closed in
+            self?.popups.removeAll { $0 === closed }
+        }
+        popups.append(controller)
+        controller.show()
+        return true
+    }
+
+    /// Popups only make sense next to their opener, so they go away with its page.
+    func closePopups() {
+        let open = popups
+        popups = []
+        for popup in open {
+            popup.close()
         }
     }
 

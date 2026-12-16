@@ -7,6 +7,9 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
 
     private let webView: WKWebView
     private let messageNames: [String]
+    /// Popup pages share their opener's content controller (WebKit hands it over in the
+    /// configuration), so only the page that set it up may tear its scripts down.
+    private let ownsUserContentController: Bool
     private var originalURL: URL?
     private(set) var lastCommittedURL: URL?
     private(set) var isDownloadNavigation = false
@@ -15,7 +18,20 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     private var pendingLoadRequest: URLRequest?
     private var pendingReload = false
 
-    init(
+    private init(
+        webView: WKWebView,
+        messageNames: [String],
+        ownsUserContentController: Bool,
+        delegate: BrowserPageDelegate?
+    ) {
+        self.webView = webView
+        self.messageNames = messageNames
+        self.ownsUserContentController = ownsUserContentController
+        self.delegate = delegate
+        super.init()
+    }
+
+    convenience init(
         profile: BrowserEngineProfile,
         configuration: BrowserPageConfiguration,
         delegate: BrowserPageDelegate?
@@ -48,12 +64,14 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
 
         let contentController = WKUserContentController()
         webConfiguration.userContentController = contentController
-        messageNames = configuration.scriptMessageNames
-        webView = WKWebView(frame: .zero, configuration: webConfiguration)
+        let webView = WKWebView(frame: .zero, configuration: webConfiguration)
         webView.customUserAgent = configuration.userAgent
-        self.delegate = delegate
-
-        super.init()
+        self.init(
+            webView: webView,
+            messageNames: configuration.scriptMessageNames,
+            ownsUserContentController: true,
+            delegate: delegate
+        )
 
         for messageName in configuration.scriptMessageNames {
             contentController.add(self, name: messageName)
@@ -67,16 +85,9 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
             contentController.addUserScript(userScript)
         }
 
-        webView.navigationDelegate = self
-        webView.uiDelegate = self
-        webView.allowsMagnification = true
         webView.allowsBackForwardNavigationGestures = configuration.allowsBackForwardNavigationGestures
-        webView.wantsLayer = true
         webView.isInspectable = configuration.allowsInspectableDebugging
-        if let layer = webView.layer {
-            layer.isOpaque = true
-            layer.drawsAsynchronously = true
-        }
+        attachToWebView()
 
         BrowserPrivacyService.shared.prepareConfiguration(
             webConfiguration,
@@ -84,6 +95,31 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         ) { [weak self] in
             self?.isReadyForNavigation = true
             self?.flushPendingNavigationIfNeeded()
+        }
+    }
+
+    /// Wraps the web view WebKit needs for a `window.open` popup. It must be built from
+    /// the configuration WebKit passes to `createWebViewWith` and returned from it, or
+    /// `window.opener` is lost. That configuration already carries the opener's data
+    /// store (so private windows stay private), user scripts and content rules.
+    private convenience init(popupConfiguration: WKWebViewConfiguration, opener: WKWebView) {
+        let webView = WKWebView(frame: .zero, configuration: popupConfiguration)
+        webView.customUserAgent = opener.customUserAgent
+        webView.isInspectable = opener.isInspectable
+        self.init(webView: webView, messageNames: [], ownsUserContentController: false, delegate: nil)
+        attachToWebView()
+        // WebKit loads the popup's first request itself; nothing is pending.
+        isReadyForNavigation = true
+    }
+
+    private func attachToWebView() {
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.allowsMagnification = true
+        webView.wantsLayer = true
+        if let layer = webView.layer {
+            layer.isOpaque = true
+            layer.drawsAsynchronously = true
         }
     }
 
@@ -175,10 +211,12 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         webView.stopLoading()
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
-        let controller = webView.configuration.userContentController
-        controller.removeAllUserScripts()
-        for messageName in messageNames {
-            controller.removeScriptMessageHandler(forName: messageName)
+        if ownsUserContentController {
+            let controller = webView.configuration.userContentController
+            controller.removeAllUserScripts()
+            for messageName in messageNames {
+                controller.removeScriptMessageHandler(forName: messageName)
+            }
         }
         webView.removeFromSuperview()
     }
@@ -234,6 +272,10 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        // Popups share this content controller, so their messages arrive here too.
+        // Dropping them keeps a popup from rewriting the opener tab's URL and title.
+        guard message.webView == nil || message.webView === webView else { return }
+
         delegate?.browserPage(
             self,
             didReceiveScriptMessage: BrowserScriptMessage(name: message.name, body: message.body)
@@ -429,10 +471,31 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
+        // Only reached for user-initiated opens: `javaScriptCanOpenWindowsAutomatically`
+        // is off, so WebKit's popup blocker drops `window.open` calls without a gesture.
+        let features = BrowserWindowFeatures(windowFeatures)
+        let disposition = BrowserPopupPolicy.disposition(
+            features: features,
+            isLinkActivation: navigationAction.navigationType == .linkActivated,
+            modifierFlags: navigationAction.modifierFlags
+        )
+
+        if disposition == .popupWindow {
+            let popup = BrowserPage(popupConfiguration: configuration, opener: webView)
+            if delegate?.browserPage(self, presentPopup: popup, features: features) == true {
+                return popup.webView
+            }
+            popup.teardown()
+        }
+
         if let url = navigationAction.request.url {
             delegate?.browserPage(self, didRequestOpenInNewTab: url)
         }
         return nil
+    }
+
+    func webViewDidClose(_ webView: WKWebView) {
+        delegate?.browserPageDidRequestClose(self)
     }
 
     func webView(
@@ -466,6 +529,19 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
             runJavaScriptPrompt: prompt,
             defaultText: defaultText,
             completion: completionHandler
+        )
+    }
+}
+
+private extension BrowserWindowFeatures {
+    init(_ features: WKWindowFeatures) {
+        self.init(
+            left: features.x?.doubleValue,
+            top: features.y?.doubleValue,
+            width: features.width?.doubleValue,
+            height: features.height?.doubleValue,
+            toolbarsVisible: features.toolbarsVisibility?.boolValue,
+            menuBarVisible: features.menuBarVisibility?.boolValue
         )
     }
 }
