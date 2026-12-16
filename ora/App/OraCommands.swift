@@ -98,6 +98,23 @@ struct OraCommands: Commands {
                 NotificationCenter.default.post(name: .toggleFullURL, object: NSApp.keyWindow)
             }
             Divider()
+
+            // ZOOM
+            Button("Zoom In") {
+                NotificationCenter.default.post(name: .zoomIn, object: NSApp.keyWindow)
+            }
+            .keyboardShortcut(KeyboardShortcuts.Zoom.zoomIn.keyboardShortcut)
+
+            Button("Zoom Out") {
+                NotificationCenter.default.post(name: .zoomOut, object: NSApp.keyWindow)
+            }
+            .keyboardShortcut(KeyboardShortcuts.Zoom.zoomOut.keyboardShortcut)
+
+            Button("Actual Size") {
+                NotificationCenter.default.post(name: .resetZoom, object: NSApp.keyWindow)
+            }
+            .keyboardShortcut(KeyboardShortcuts.Zoom.reset.keyboardShortcut)
+            Divider()
         }
 
         CommandMenu("Navigation") {

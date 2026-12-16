@@ -119,6 +119,11 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         webView.estimatedProgress
     }
 
+    var pageZoom: CGFloat {
+        get { webView.pageZoom }
+        set { webView.pageZoom = newValue }
+    }
+
     func load(_ request: URLRequest) {
         guard isReadyForNavigation else {
             pendingLoadRequest = request

@@ -336,6 +336,8 @@ struct URLBar: View {
             .foregroundColor(buttonForegroundColor)
             .frame(maxWidth: .infinity, alignment: .leading)
 
+            ZoomBadge(tab: tab, foregroundColor: buttonForegroundColor)
+
             Button {
                 if let activeTab = tabManager.activeTab {
                     triggerCopy(activeTab.url.absoluteString)
