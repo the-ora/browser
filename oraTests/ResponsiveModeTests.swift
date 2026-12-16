@@ -13,9 +13,9 @@ struct ResponsiveModeTests {
     }
 
     @Test func phonesAndTabletsSendMobileUserAgentsAndResponsiveKeepsTheDesktopOne() {
-        #expect(DevicePreset.iPhoneSE.userAgent?.contains("iPhone OS 18_6") == true)
+        #expect(DevicePreset.iPhoneSE.userAgent?.contains("iPhone OS 18_7") == true)
         #expect(DevicePreset.iPhoneProMax.userAgent == DevicePreset.iPhoneUserAgent)
-        #expect(DevicePreset.iPadMini.userAgent?.contains("iPad; CPU OS 17_5") == true)
+        #expect(DevicePreset.iPadMini.userAgent?.contains("iPad; CPU OS 18_7") == true)
         #expect(DevicePreset.responsive.userAgent == nil)
         #expect(DevicePreset.allCases.filter(\.hasCustomSize) == [.responsive])
     }

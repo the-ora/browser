@@ -7,10 +7,10 @@ enum DevicePreset: String, CaseIterable, Identifiable {
     case iPadPro13
     case responsive
 
-    static let iPhoneUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 "
-        + "(KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1"
-    static let iPadUserAgent = "Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 "
-        + "(KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
+    static let iPhoneUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 "
+        + "(KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1"
+    static let iPadUserAgent = "Mozilla/5.0 (iPad; CPU OS 18_7 like Mac OS X) AppleWebKit/605.1.15 "
+        + "(KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1"
     static let defaultResponsiveSize = DeviceSize(width: 800, height: 600)
 
     var id: String {
