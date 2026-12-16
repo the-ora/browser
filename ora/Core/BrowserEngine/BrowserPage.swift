@@ -95,11 +95,6 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         webView.window
     }
 
-    /// The underlying WebKit view.
-    var engineWebView: WKWebView {
-        webView
-    }
-
     var currentURL: URL? {
         webView.url
     }
@@ -122,6 +117,30 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
 
     var estimatedProgress: Double {
         webView.estimatedProgress
+    }
+
+    var pageZoom: CGFloat {
+        get { webView.pageZoom }
+        set { webView.pageZoom = newValue }
+    }
+
+    var customUserAgent: String? {
+        get { webView.customUserAgent }
+        set { webView.customUserAgent = newValue }
+    }
+
+    var frameSize: CGSize {
+        webView.frame.size
+    }
+
+    /// The bounds of the view that hosts the page, or nil when the page is not hosted.
+    var hostSize: CGSize? {
+        webView.superview?.bounds.size
+    }
+
+    // Gives the page's view a frame size.
+    func setFrameSize(_ size: CGSize) {
+        webView.setFrameSize(size)
     }
 
     func load(_ request: URLRequest) {

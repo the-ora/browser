@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 @testable import Ora
 import Testing
 
@@ -84,5 +85,69 @@ struct ResponsiveModeTests {
     @Test func centredFrameSitsInTheMiddleOnWholePoints() {
         let frame = ResponsiveLayout.centredFrame(CGSize(width: 241, height: 523), in: CGSize(width: 800, height: 600))
         #expect(frame == CGRect(x: 279, y: 38, width: 241, height: 523))
+    }
+
+    @MainActor @Test func forgetClearsEveryTableOfATab() {
+        let store = ResponsiveModeStore.shared
+        let tabID = UUID()
+        let page = makeStorePage()
+        store.set(.preset(.iPhone), tabID: tabID, page: page)
+        store.didLayout(
+            tabID: tabID, page: page, mode: .preset(.iPhone),
+            fit: DeviceFit(frameSize: CGSize(width: 390, height: 844), zoom: 1), frameSize: CGSize(width: 390, height: 844)
+        )
+        #expect(store.mode(for: tabID) != nil)
+        #expect(store.fit(for: tabID) != nil)
+        store.forget(tabID: tabID)
+        #expect(store.mode(for: tabID) == nil)
+        #expect(store.fit(for: tabID) == nil)
+        #expect(store.keptEntryCount(for: tabID) == 0)
+    }
+
+    @MainActor @Test func aLayoutOfATabOutsideTheModeIsNotKept() {
+        let store = ResponsiveModeStore.shared
+        let tabID = UUID()
+        let page = makeStorePage()
+        store.didLayout(tabID: tabID, page: page, mode: nil, fit: nil, frameSize: CGSize(width: 800, height: 600))
+        #expect(store.keptEntryCount(for: tabID) == 0)
+    }
+
+    @MainActor @Test func theLayoutIsDroppedOnceTheSwitchToOffIsApplied() async {
+        let store = ResponsiveModeStore.shared
+        let tabID = UUID()
+        let page = makeStorePage()
+        let size = CGSize(width: 800, height: 600)
+        store.set(.preset(.responsive), tabID: tabID, page: page)
+        let fit = DeviceFit(frameSize: size, zoom: 1)
+        store.didLayout(tabID: tabID, page: page, mode: .preset(.responsive), fit: fit, frameSize: size)
+        store.set(nil, tabID: tabID, page: page)
+        store.didLayout(tabID: tabID, page: page, mode: nil, fit: nil, frameSize: page.frameSize)
+        #expect(await store.waitUntilApplied(tabID: tabID, page: page))
+        #expect(store.keptEntryCount(for: tabID) == 0)
+    }
+
+    @MainActor @Test func aFastOnThenOffKeepsOneWaitingReloadForTheTab() async throws {
+        let store = ResponsiveModeStore.shared
+        let tabID = UUID()
+        let page = makeStorePage()
+        page.load(URLRequest(url: URL(string: "data:text/html,<p>x</p>")!))
+        for _ in 0 ..< 250 where page.currentURL == nil {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        try #require(page.currentURL != nil)
+        store.change(to: .preset(.iPhone), tabID: tabID, page: page)
+        store.change(to: nil, tabID: tabID, page: page)
+        #expect(store.pendingReloadCount(for: tabID) == 1)
+        store.forget(tabID: tabID)
+        #expect(store.pendingReloadCount(for: tabID) == 0)
+    }
+
+    // Creates a private page for the store tests.
+    @MainActor
+    private func makeStorePage() -> BrowserPage {
+        let profile = BrowserEngine.shared.makeProfile(identifier: UUID(), isPrivate: true)
+        let privacy = SpacePrivacySettings(blockFingerprinting: false, adBlocking: false)
+        let configuration = BrowserPageConfiguration.oraDefault(userScripts: [], privacySettings: privacy)
+        return BrowserEngine.shared.makePage(profile: profile, configuration: configuration, delegate: nil)
     }
 }
