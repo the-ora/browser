@@ -5,7 +5,7 @@ import Foundation
 final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     weak var delegate: BrowserPageDelegate?
 
-    private let webView: WKWebView
+    private let webView: BrowserWebView
     private let messageNames: [String]
     private var originalURL: URL?
     private(set) var lastCommittedURL: URL?
@@ -49,7 +49,7 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         let contentController = WKUserContentController()
         webConfiguration.userContentController = contentController
         messageNames = configuration.scriptMessageNames
-        webView = WKWebView(frame: .zero, configuration: webConfiguration)
+        webView = BrowserWebView(frame: .zero, configuration: webConfiguration)
         webView.customUserAgent = configuration.userAgent
         self.delegate = delegate
 
@@ -89,6 +89,13 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
 
     var contentView: NSView {
         webView
+    }
+
+    /// False while the page is stacked, hidden, under the active tab's page:
+    /// it then ignores hover, cursor and tooltip events.
+    var receivesPointerEvents: Bool {
+        get { webView.receivesPointerEvents }
+        set { webView.receivesPointerEvents = newValue }
     }
 
     var window: NSWindow? {
