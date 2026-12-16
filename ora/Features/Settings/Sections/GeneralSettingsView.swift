@@ -79,6 +79,8 @@ struct GeneralSettingsView: View {
                 }
 
                 Toggle("Auto Picture-in-Picture on tab switch", isOn: $settings.autoPiPEnabled)
+
+                Toggle("Show Favorites and Pinned when empty", isOn: $settings.showEmptySidebarSections)
             }
 
             SettingsCard(header: "Updates") {

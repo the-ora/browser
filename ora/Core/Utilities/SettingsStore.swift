@@ -156,6 +156,7 @@ class SettingsStore: ObservableObject {
     private let tabRemovalTimeoutKey = "settings.tabRemovalTimeout"
     private let maxRecentTabsKey = "settings.maxRecentTabs"
     private let autoPiPEnabledKey = "settings.autoPiPEnabled"
+    private let showEmptySidebarSectionsKey = "settings.sidebar.showEmptySections"
     private let passwordsEnabledKey = "settings.passwords.enabled"
     private let passwordManagerProviderKey = "settings.passwords.provider"
     private let passwordAutofillEnabledKey = "settings.passwords.autofillEnabled"
@@ -235,6 +236,12 @@ class SettingsStore: ObservableObject {
 
     @Published var autoPiPEnabled: Bool {
         didSet { defaults.set(autoPiPEnabled, forKey: autoPiPEnabledKey) }
+    }
+
+    /// Whether the sidebar shows the Favorites and Pinned placeholders when
+    /// those sections have no tabs (the-ora/browser#158).
+    @Published var showEmptySidebarSections: Bool {
+        didSet { defaults.set(showEmptySidebarSections, forKey: showEmptySidebarSectionsKey) }
     }
 
     @Published var passwordsEnabled: Bool {
@@ -322,6 +329,7 @@ class SettingsStore: ObservableObject {
         maxRecentTabs = maxRecentTabsValue == 0 ? 5 : maxRecentTabsValue
 
         autoPiPEnabled = defaults.object(forKey: autoPiPEnabledKey) as? Bool ?? true
+        showEmptySidebarSections = defaults.object(forKey: showEmptySidebarSectionsKey) as? Bool ?? true
         passwordsEnabled = defaults.object(forKey: passwordsEnabledKey) as? Bool ?? true
         if let raw = defaults.string(forKey: passwordManagerProviderKey),
            let provider = PasswordManagerProviderKind(rawValue: raw)
