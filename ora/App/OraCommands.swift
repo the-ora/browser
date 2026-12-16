@@ -87,6 +87,11 @@ struct OraCommands: Commands {
             }
             .keyboardShortcut(KeyboardShortcuts.App.toggleToolbar.keyboardShortcut)
 
+            Button("Responsive Design Mode") {
+                NotificationCenter.default.post(name: .toggleResponsiveMode, object: NSApp.keyWindow)
+            }
+            .keyboardShortcut(KeyboardShortcuts.Developer.responsiveDesignMode.keyboardShortcut)
+
             Divider()
 
             // LAYOUT

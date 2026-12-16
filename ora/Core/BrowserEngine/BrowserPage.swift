@@ -95,6 +95,11 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         webView.window
     }
 
+    /// The underlying WebKit view.
+    var engineWebView: WKWebView {
+        webView
+    }
+
     var currentURL: URL? {
         webView.url
     }

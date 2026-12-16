@@ -271,6 +271,12 @@ enum KeyboardShortcuts {
             category: "Developer",
             defaultChord: KeyChord(keyEquivalent: .init("r"), modifiers: [.command, .shift])
         )
+        static let responsiveDesignMode = KeyboardShortcutDefinition(
+            id: "developer.responsiveDesignMode",
+            name: "Responsive Design Mode",
+            category: "Developer",
+            defaultChord: KeyChord(keyEquivalent: .init("r"), modifiers: [.command, .control])
+        )
     }
 
     // MARK: - App
@@ -335,7 +341,7 @@ enum KeyboardShortcuts {
         Zoom.zoomIn, Zoom.zoomOut, Zoom.reset,
 
         // Developer
-        Developer.toggleDevTools, Developer.reloadIgnoringCache,
+        Developer.toggleDevTools, Developer.reloadIgnoringCache, Developer.responsiveDesignMode,
 
         // App
         App.quit, App.hide, App.preferences, App.toggleSidebar, App.toggleToolbar
