@@ -72,9 +72,25 @@ final class BrowserPageHostView: NSView {
         }
     }
 
+    /// Called when the host joins a window (a restored page's Web Inspector
+    /// can only open then).
+    var didMoveToWindowHandler: (() -> Void)?
+
     override func layout() {
         super.layout()
+        // An attached Web Inspector sits beside the page in this view and
+        // WebKit sizes both; stretching the page over it would hide it
+        // (the-ora/browser#176). The page still follows the host's size
+        // through its autoresizing mask.
+        guard subviews.allSatisfy({ $0 === hostedContentView }) else { return }
         hostedContentView?.frame = bounds
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil {
+            didMoveToWindowHandler?()
+        }
     }
 
     /// Escape that the page does not handle travels up the responder chain as
@@ -208,6 +224,7 @@ struct BrowserPageView: NSViewRepresentable {
         hostView.isFrontPage = isActive
         hostView.host(contentView: contentView)
         hostView.cancelOperationHandler = Self.cancelOperationHandler(for: page)
+        hostView.didMoveToWindowHandler = Self.reopenInspectorHandler(for: page, isActive: isActive)
         return hostView
     }
 
@@ -218,11 +235,24 @@ struct BrowserPageView: NSViewRepresentable {
         nsView.isFrontPage = isActive
         nsView.host(contentView: contentView)
         nsView.cancelOperationHandler = Self.cancelOperationHandler(for: page)
+        nsView.didMoveToWindowHandler = Self.reopenInspectorHandler(for: page, isActive: isActive)
+        if isActive, nsView.window != nil {
+            page.reopenInspectorIfNeeded()
+        }
 
         if isActive, !wasActive {
             nsView.takeKeyboardFocusFromOtherPages()
         } else if !isActive {
             nsView.resignKeyboardFocusLater()
+        }
+    }
+
+    /// A restored page reopens its Web Inspector once it is in a window, and
+    /// only in front (not while stacked, hidden, under the active page).
+    static func reopenInspectorHandler(for page: BrowserPage, isActive: Bool) -> () -> Void {
+        { [weak page] in
+            guard isActive else { return }
+            page?.reopenInspectorIfNeeded()
         }
     }
 

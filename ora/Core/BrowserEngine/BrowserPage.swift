@@ -171,6 +171,41 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         webView.closeAllMediaPresentations(completionHandler: completion)
     }
 
+    // MARK: - Web Inspector
+
+    // WebKit has no public API to read or reopen a page's Web Inspector, so
+    // this uses its `_inspector` object (`_WKInspector`). Every call checks
+    // that the selector exists, so a WebKit change turns this off instead of
+    // crashing (the-ora/browser#176).
+
+    private var inspector: NSObject? {
+        let selector = NSSelectorFromString("_inspector")
+        guard webView.responds(to: selector) else { return nil }
+        return webView.perform(selector)?.takeUnretainedValue() as? NSObject
+    }
+
+    /// Whether this page's Web Inspector is open.
+    var isInspectorVisible: Bool {
+        guard let inspector, inspector.responds(to: NSSelectorFromString("isVisible")) else { return false }
+        return (inspector.value(forKey: "isVisible") as? Bool) ?? false
+    }
+
+    /// Set on a page made for a tab whose Web Inspector was open: it opens
+    /// again once the page is in a window (it needs one to attach to).
+    var reopensInspectorInWindow = false
+
+    func reopenInspectorIfNeeded() {
+        guard reopensInspectorInWindow, webView.window != nil else { return }
+        reopensInspectorInWindow = false
+        performInspectorAction("show")
+    }
+
+    private func performInspectorAction(_ name: String) {
+        let selector = NSSelectorFromString(name)
+        guard let inspector, inspector.responds(to: selector) else { return }
+        inspector.perform(selector)
+    }
+
     func teardown() {
         webView.stopLoading()
         webView.navigationDelegate = nil
@@ -179,6 +214,11 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         controller.removeAllUserScripts()
         for messageName in messageNames {
             controller.removeScriptMessageHandler(forName: messageName)
+        }
+        // An attached inspector lives beside the web view in its superview;
+        // close it so it does not stay behind in the window.
+        if isInspectorVisible {
+            performInspectorAction("close")
         }
         webView.removeFromSuperview()
     }

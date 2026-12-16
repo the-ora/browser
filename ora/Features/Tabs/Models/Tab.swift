@@ -31,6 +31,9 @@ class Tab: ObservableObject, Identifiable {
     var order: Int
     var faviconLocalFile: URL?
     var backgroundColorHex: String = "#000000"
+    /// Whether the Web Inspector was open when the page was last torn down
+    /// or Ora quit, so a restored page reopens it (the-ora/browser#176).
+    var isDevToolsOpen: Bool = false
 
     //    @Transient @Published var backgroundColor: Color = Color(.black)
     @Transient var isPlayingMedia: Bool = false
@@ -225,6 +228,7 @@ class Tab: ObservableObject, Identifiable {
             delegate: nil
         )
         browserPage = page
+        page.reopensInspectorInWindow = isDevToolsOpen
 
         self.historyManager = historyManager
         self.downloadManager = downloadManager
@@ -302,7 +306,15 @@ class Tab: ObservableObject, Identifiable {
         }
     }
 
+    /// Records whether the page's Web Inspector is open, before the page goes
+    /// away (suspended, freed from the recent-tabs stack, or Ora quitting).
+    func rememberDevToolsState() {
+        guard let browserPage else { return }
+        isDevToolsOpen = browserPage.isInspectorVisible
+    }
+
     func destroyWebView() {
+        rememberDevToolsState()
         browserPage?.teardown()
         browserPage = nil
         pageDelegate = nil
