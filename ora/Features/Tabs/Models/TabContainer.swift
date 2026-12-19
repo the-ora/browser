@@ -35,12 +35,18 @@ class TabContainer: ObservableObject, Identifiable {
     /// section's tabs are renumbered, so the other sections never move.
     func moveTab(_ moved: Tab, onto target: Tab) {
         guard moved.id != target.id else { return }
-        // Taken before a change of section: a tab from another section is not
-        // in the list yet, so it takes the target's place.
-        let ids = displayedTabs(of: target.type).map(\.id)
+        // A tab from another section, or entering or leaving a folder, is new
+        // to the list it lands in, so it takes the target's place.
+        let joinsAnotherList = moved.type != target.type || moved.folder?.id != target.folder?.id
+        var ids = displayedTabs(of: target.type).map(\.id)
+        if joinsAnotherList {
+            ids.removeAll { $0 == moved.id }
+        }
         if moved.type != target.type {
             moved.switchSections(from: moved, to: target)
         }
+        // Dropped among a folder's tabs it joins the folder, elsewhere it leaves it.
+        moved.folder = target.folder
         renumber(TabReordering.reordered(ids, moving: moved.id, onto: target.id))
     }
 
@@ -52,6 +58,7 @@ class TabContainer: ObservableObject, Identifiable {
         if tab.type != target.type {
             tab.switchSections(from: tab, to: target)
         }
+        tab.folder = target.folder
         renumber(TabReordering.inserted(ids, inserting: tab.id, after: target.id))
     }
 
@@ -69,6 +76,76 @@ class TabContainer: ObservableObject, Identifiable {
         for (index, id) in orderedIDs.enumerated() {
             tabsByID[id]?.order = orderedIDs.count - index
         }
+    }
+}
+
+// MARK: - Folders
+
+/// Folders group pinned tabs (the-ora/browser#182). They sit at the top of the
+/// Pinned section, and their tabs stay pinned tabs: a folder only filters the
+/// section, so the section keeps a single order and dragging works as before.
+extension TabContainer {
+    /// Folders in the order the sidebar shows them, highest order first.
+    var sortedFolders: [Folder] {
+        folders.sorted { $0.order > $1.order }
+    }
+
+    /// Pinned tabs of a folder, or the ones outside any folder for `nil`, in
+    /// display order.
+    func pinnedTabs(in folder: Folder?) -> [Tab] {
+        displayedTabs(of: .pinned).filter { $0.folder?.id == folder?.id }
+    }
+
+    /// Pinned tabs as the sidebar lists them: tabs of expanded folders first,
+    /// then the ones outside folders.
+    var visiblePinnedTabs: [Tab] {
+        sortedFolders.filter(\.isOpened).flatMap { pinnedTabs(in: $0) } + pinnedTabs(in: nil)
+    }
+
+    /// Adds an expanded folder above the others.
+    @discardableResult
+    func addFolder(named name: String) -> Folder {
+        let order = (folders.map(\.order).max() ?? 0) + 1
+        let folder = Folder(name: name, order: order, container: self)
+        modelContext?.insert(folder)
+        folders.append(folder)
+        return folder
+    }
+
+    /// Puts a tab at the end of a folder, pinning it first if needed.
+    func moveTab(_ tab: Tab, into folder: Folder) {
+        guard tab.folder?.id != folder.id else { return }
+        if tab.type != .pinned {
+            tab.type = .pinned
+            tab.savedURL = tab.url
+        }
+        let ids = displayedTabs(of: .pinned).map(\.id)
+        let lastInFolder = pinnedTabs(in: folder).last?.id
+        tab.folder = folder
+        if let lastInFolder {
+            renumber(TabReordering.inserted(ids, inserting: tab.id, after: lastInFolder))
+        } else {
+            renumber(TabReordering.movedToFront(ids, moving: [tab.id]))
+        }
+    }
+
+    /// Takes a tab out of its folder: it stays pinned, first under the folders,
+    /// right below where it was.
+    func removeTabFromFolder(_ tab: Tab) {
+        guard tab.folder != nil else { return }
+        tab.folder = nil
+        renumber(TabReordering.movedToFront(displayedTabs(of: .pinned).map(\.id), moving: [tab.id]))
+    }
+
+    /// Deletes a folder but not its tabs: they go back to Pinned, in their
+    /// order, first under the remaining folders (where the folder was).
+    func deleteFolder(_ folder: Folder) {
+        let released = pinnedTabs(in: folder)
+        for tab in released {
+            tab.folder = nil
+        }
+        renumber(TabReordering.movedToFront(displayedTabs(of: .pinned).map(\.id), moving: released.map(\.id)))
+        modelContext?.delete(folder)
     }
 }
 
@@ -94,5 +171,12 @@ enum TabReordering {
         guard let targetIndex = result.firstIndex(of: target) else { return ids }
         result.insert(inserting, at: targetIndex + 1)
         return result
+    }
+
+    /// `ids` with `moving`, in its given order, first (taken out of their
+    /// previous places).
+    static func movedToFront(_ ids: [UUID], moving: [UUID]) -> [UUID] {
+        let movingSet = Set(moving)
+        return moving + ids.filter { !movingSet.contains($0) }
     }
 }
