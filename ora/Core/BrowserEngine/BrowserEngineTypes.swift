@@ -30,7 +30,17 @@ struct BrowserOpenPanelOptions {
 }
 
 enum BrowserPermissionKind {
-    case mediaCapture
+    case camera
+    case microphone
+    case cameraAndMicrophone
+}
+
+/// The security origin (scheme, host, port) of the frame that asked for a permission.
+/// `port` is 0 when the URL uses the scheme's default port, as WebKit reports it.
+struct BrowserSecurityOrigin: Equatable {
+    let scheme: String
+    let host: String
+    let port: Int
 }
 
 enum BrowserPermissionDecision {

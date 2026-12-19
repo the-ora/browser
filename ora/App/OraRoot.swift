@@ -109,6 +109,13 @@ struct OraRoot: View {
             .enableInjection()
             .onAppear {
                 downloadManager.toastManager = toastManager
+                tabManager.sitePermissionPrompter = { request, allowsRemembering, completion in
+                    dialogManager.promptSitePermission(
+                        request,
+                        allowsRemembering: allowsRemembering,
+                        completion: completion
+                    )
+                }
                 Task {
                     let containerIDs = await MainActor.run {
                         (try? tabContext.fetch(FetchDescriptor<TabContainer>()))?.map(\.id) ?? []
