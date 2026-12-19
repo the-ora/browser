@@ -195,6 +195,11 @@ struct BrowserPageView: NSViewRepresentable {
     let page: BrowserPage
     /// False for the recently used tabs kept attached under the active one.
     var isActive: Bool = true
+    /// False for the unfocused pane of a split view: visible, but it does not
+    /// take keyboard focus from the other page (the-ora/browser#167).
+    var isFocused: Bool = true
+    /// Called when a click lands on this page while it is visible.
+    var onMouseDown: (() -> Void)?
     @EnvironmentObject var tabManager: TabManager
     @EnvironmentObject var historyManager: HistoryManager
     @EnvironmentObject var privacyMode: PrivacyMode
@@ -210,7 +215,13 @@ struct BrowserPageView: NSViewRepresentable {
     func makeNSView(context: Context) -> BrowserPageHostView {
         let hostView = BrowserPageHostView(frame: .zero)
         let contentView = page.contentView
-        context.coordinator.update(page: page, contentView: contentView, isActive: isActive)
+        context.coordinator.update(
+            page: page,
+            contentView: contentView,
+            isActive: isActive,
+            isFocused: isFocused,
+            onMouseDown: onMouseDown
+        )
         hostView.isFrontPage = isActive
         page.receivesPointerEvents = isActive
         hostView.host(contentView: contentView)
@@ -220,14 +231,20 @@ struct BrowserPageView: NSViewRepresentable {
 
     func updateNSView(_ nsView: BrowserPageHostView, context: Context) {
         let contentView = page.contentView
-        let wasActive = context.coordinator.isActive
-        context.coordinator.update(page: page, contentView: contentView, isActive: isActive)
+        let wasFocusedFront = context.coordinator.isActive && context.coordinator.isFocused
+        context.coordinator.update(
+            page: page,
+            contentView: contentView,
+            isActive: isActive,
+            isFocused: isFocused,
+            onMouseDown: onMouseDown
+        )
         nsView.isFrontPage = isActive
         page.receivesPointerEvents = isActive
         nsView.host(contentView: contentView)
         nsView.cancelOperationHandler = Self.cancelOperationHandler(for: page)
 
-        if isActive, !wasActive {
+        if isActive, isFocused, !wasFocusedFront {
             nsView.takeKeyboardFocusFromOtherPages()
         } else if !isActive {
             nsView.resignKeyboardFocusLater()
@@ -249,6 +266,8 @@ struct BrowserPageView: NSViewRepresentable {
         weak var privacyMode: PrivacyMode?
         private weak var page: BrowserPage?
         private(set) var isActive = true
+        private(set) var isFocused = true
+        private var onMouseDown: (() -> Void)?
         private var mouseEventMonitor: Any?
         private weak var contentView: NSView?
 
@@ -270,14 +289,24 @@ struct BrowserPageView: NSViewRepresentable {
             }
         }
 
-        func update(page: BrowserPage, contentView: NSView, isActive: Bool) {
+        func update(
+            page: BrowserPage,
+            contentView: NSView,
+            isActive: Bool,
+            isFocused: Bool,
+            onMouseDown: (() -> Void)?
+        ) {
             self.page = page
             self.contentView = contentView
             self.isActive = isActive
+            self.isFocused = isFocused
+            self.onMouseDown = onMouseDown
         }
 
         private func startMouseEventMonitoring() {
-            mouseEventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.otherMouseDown]) { [weak self] event in
+            mouseEventMonitor = NSEvent.addLocalMonitorForEvents(
+                matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+            ) { [weak self] event in
                 // Every stacked page has a monitor and the same frame: only
                 // the visible one may handle the click.
                 guard let self,
@@ -286,6 +315,15 @@ struct BrowserPageView: NSViewRepresentable {
                       let contentView = self.contentView,
                       self.isEventInContentView(event, contentView: contentView)
                 else {
+                    return event
+                }
+
+                // Observed only (the page still gets the click), e.g. to focus
+                // the clicked pane of a split view.
+                if let onMouseDown = self.onMouseDown {
+                    DispatchQueue.main.async(execute: onMouseDown)
+                }
+                guard event.type == .otherMouseDown else {
                     return event
                 }
 
@@ -357,6 +395,10 @@ struct BrowserPageView: NSViewRepresentable {
         }
 
         private func isEventInContentView(_ event: NSEvent, contentView: NSView) -> Bool {
+            // Another window's page can have the same frame.
+            guard event.window === contentView.window else {
+                return false
+            }
             let locationInWindow = event.locationInWindow
             let locationInContentView = contentView.convert(locationInWindow, from: nil)
             return contentView.bounds.contains(locationInContentView)
