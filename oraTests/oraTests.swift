@@ -183,7 +183,9 @@ struct OraTests {
         #expect(emailSuggestions.emailSuggestions == [emailSuggestion])
     }
 
-    @Test func storesPrivacySettingsPerSpaceIndependently() {
+    /// SettingsStore.shared is observed by the open browser window's views,
+    /// which must only update on the main thread.
+    @Test @MainActor func storesPrivacySettingsPerSpaceIndependently() {
         let store = SettingsStore.shared
         let firstContainerID = UUID()
         let secondContainerID = UUID()
@@ -216,7 +218,9 @@ struct OraTests {
         #expect(store.privacySettings(for: secondContainerID) == baselineSecondSettings)
     }
 
-    @Test func removingContainerSettingsResetsSpacePrivacyOverrides() {
+    /// SettingsStore.shared is observed by the open browser window's views,
+    /// which must only update on the main thread.
+    @Test @MainActor func removingContainerSettingsResetsSpacePrivacyOverrides() {
         let store = SettingsStore.shared
         let containerID = UUID()
         let baselineSettings = store.privacySettings(for: containerID)
@@ -255,7 +259,9 @@ struct OraTests {
         #expect(service.isValidCustomListURL("file:///tmp/filter.txt") == false)
     }
 
-    @Test func persistsAdBlockUpdateModePerSpace() {
+    /// SettingsStore.shared is observed by the open browser window's views,
+    /// which must only update on the main thread.
+    @Test @MainActor func persistsAdBlockUpdateModePerSpace() {
         let store = SettingsStore.shared
         let containerID = UUID()
 
@@ -444,7 +450,9 @@ struct OraTests {
         #expect(failed.status == .failed)
     }
 
-    @Test func settingsRefreshStaysOfflineWithoutCachedRawList() async {
+    /// SettingsStore.shared is observed by the open browser window's views,
+    /// which must only update on the main thread.
+    @Test @MainActor func settingsRefreshStaysOfflineWithoutCachedRawList() async {
         let store = SettingsStore.shared
         let baselineLists = store.adBlockFilterLists
         let containerID = UUID()

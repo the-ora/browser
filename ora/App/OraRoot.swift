@@ -31,6 +31,7 @@ struct OraRoot: View {
     let historyContext: ModelContext
     let downloadContext: ModelContext
     @State private var window: NSWindow?
+    @State private var historyDialogID: String?
 
     init(isPrivate: Bool = false) {
         _privacyMode = StateObject(wrappedValue: PrivacyMode(isPrivate: isPrivate))
@@ -109,6 +110,13 @@ struct OraRoot: View {
             .enableInjection()
             .onAppear {
                 downloadManager.toastManager = toastManager
+                tabManager.sitePermissionPrompter = { request, allowsRemembering, completion in
+                    dialogManager.promptSitePermission(
+                        request,
+                        allowsRemembering: allowsRemembering,
+                        completion: completion
+                    )
+                }
                 Task {
                     let containerIDs = await MainActor.run {
                         (try? tabContext.fetch(FetchDescriptor<TabContainer>()))?.map(\.id) ?? []
@@ -199,6 +207,10 @@ struct OraRoot: View {
                         }
                     }
                 }
+                NotificationCenter.default.addObserver(forName: .focusAddressBar, object: nil, queue: .main) { note in
+                    guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
+                    appState.addressBarFocusRequest += 1
+                }
                 NotificationCenter.default.addObserver(forName: .toggleFullURL, object: nil, queue: .main) { note in
                     guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
                     toolbarManager.showFullURL.toggle()
@@ -267,6 +279,12 @@ struct OraRoot: View {
                         if let index = note.userInfo?["index"] as? Int {
                             tabManager.selectTabAtIndex(index)
                         }
+                    }
+                }
+                NotificationCenter.default.addObserver(forName: .showHistory, object: nil, queue: .main) { note in
+                    Task { @MainActor in
+                        guard note.object as? NSWindow === window ?? NSApp.keyWindow else { return }
+                        toggleHistory()
                     }
                 }
                 NotificationCenter.default.addObserver(forName: .openURL, object: nil, queue: .main) { note in
@@ -341,5 +359,18 @@ struct OraRoot: View {
                         }
                     }
             }
+    }
+
+    /// Shows the active space's history, or hides it when it is already open,
+    /// so the shortcut does not stack copies of it.
+    private func toggleHistory() {
+        if let historyDialogID, dialogManager.dialogs.contains(where: { $0.id == historyDialogID }) {
+            dialogManager.dismiss(id: historyDialogID)
+            return
+        }
+        guard let container = tabManager.activeContainer else { return }
+        historyDialogID = dialogManager.show { id in
+            HistoryDialog(container: container, dismiss: { dialogManager.dismiss(id: id) })
+        }
     }
 }

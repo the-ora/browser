@@ -254,13 +254,10 @@ struct URLBar: View {
                     .fill(tab.backgroundColor)
             )
             .animation(.easeOut(duration: 0.25), value: isEditing)
-            // Hidden button for keyboard shortcut
-            .overlay(
-                Button("") { startEditing() }
-                    .oraShortcut(KeyboardShortcuts.Address.focus)
-                    .opacity(0)
-                    .allowsHitTesting(false)
-            )
+            // Focus Address Bar menu command (KeyboardShortcuts.Address.focus)
+            .onChange(of: appState.addressBarFocusRequest) { _, _ in
+                startEditing()
+            }
             .onChange(of: tabManager.activeTab?.id) { _, _ in
                 if isEditing {
                     dismissEditing()

@@ -4,6 +4,7 @@ extension Notification.Name {
     static let toggleSidebar = Notification.Name("ToggleSidebar")
     static let toggleSidebarPosition = Notification.Name("ToggleSidebarPosition")
     static let copyAddressURL = Notification.Name("CopyAddressURL")
+    static let focusAddressBar = Notification.Name("FocusAddressBar")
 
     static let showLauncher = Notification.Name("ShowLauncher")
     static let closeActiveTab = Notification.Name("CloseActiveTab")
@@ -19,6 +20,7 @@ extension Notification.Name {
     static let toggleToolbar = Notification.Name("ToggleToolbar")
     static let selectTabAtIndex = Notification.Name("SelectTabAtIndex") // userInfo: ["index": Int]
     static let closeSplitView = Notification.Name("CloseSplitView")
+    static let showHistory = Notification.Name("ShowHistory")
 
     // Per-window settings/events
     static let setAppearance = Notification.Name("SetAppearance") // userInfo: ["appearance": String]

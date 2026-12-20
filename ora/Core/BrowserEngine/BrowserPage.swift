@@ -5,7 +5,7 @@ import Foundation
 final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     weak var delegate: BrowserPageDelegate?
 
-    private let webView: WKWebView
+    private let webView: BrowserWebView
     private let messageNames: [String]
     private var originalURL: URL?
     private(set) var lastCommittedURL: URL?
@@ -49,7 +49,7 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         let contentController = WKUserContentController()
         webConfiguration.userContentController = contentController
         messageNames = configuration.scriptMessageNames
-        webView = WKWebView(frame: .zero, configuration: webConfiguration)
+        webView = BrowserWebView(frame: .zero, configuration: webConfiguration)
         webView.customUserAgent = configuration.userAgent
         self.delegate = delegate
 
@@ -89,6 +89,13 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
 
     var contentView: NSView {
         webView
+    }
+
+    /// False while the page is stacked, hidden, under the active tab's page:
+    /// it then ignores hover, cursor and tooltip events.
+    var receivesPointerEvents: Bool {
+        get { webView.receivesPointerEvents }
+        set { webView.receivesPointerEvents = newValue }
     }
 
     var window: NSWindow? {
@@ -395,15 +402,39 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         originalURL = nil
     }
 
+    /// Keep the `type:` parameter: without it this doesn't match the WKUIDelegate selector
+    /// and WebKit silently never calls it (the-ora/browser#170).
     func webView(
         _ webView: WKWebView,
         requestMediaCapturePermissionFor origin: WKSecurityOrigin,
         initiatedByFrame frame: WKFrameInfo,
+        type: WKMediaCaptureType,
         decisionHandler: @escaping (WKPermissionDecision) -> Void
     ) {
-        let pageURL = URL(string: "\(origin.protocol)://\(origin.host):\(origin.port)")
-        delegate?.browserPage(self, requestPermission: .mediaCapture, origin: pageURL) { decision in
+        guard let permission = Self.permissionKind(for: type), let delegate else {
+            decisionHandler(.deny)
+            return
+        }
+
+        // `origin` may be the top-level document's origin; the frame's own origin is
+        // what actually asked, so that is what gets remembered.
+        let requester = frame.securityOrigin
+        delegate.browserPage(
+            self,
+            requestPermission: permission,
+            origin: BrowserSecurityOrigin(scheme: requester.protocol, host: requester.host, port: requester.port),
+            isMainFrame: frame.isMainFrame
+        ) { decision in
             decisionHandler(decision == .grant ? .grant : .deny)
+        }
+    }
+
+    private static func permissionKind(for type: WKMediaCaptureType) -> BrowserPermissionKind? {
+        switch type {
+        case .camera: return .camera
+        case .microphone: return .microphone
+        case .cameraAndMicrophone: return .cameraAndMicrophone
+        @unknown default: return nil
         }
     }
 

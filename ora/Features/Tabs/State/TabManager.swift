@@ -49,6 +49,9 @@ class TabManager: ObservableObject {
 
     /// Two tabs shown side by side in this window, if any (the-ora/browser#167).
     @Published private(set) var split: TabSplit?
+    /// Folder whose name the sidebar edits right away (a new folder), so a
+    /// folder made from a tab's context menu can be named in place.
+    @Published var folderBeingRenamed: UUID?
     let modelContainer: ModelContainer
     let modelContext: ModelContext
     let mediaController: MediaController
@@ -83,6 +86,10 @@ class TabManager: ObservableObject {
     /// Note: Could be made injectable via init parameter if preferred
     let tabSearchingService: TabSearchingProviding
 
+    /// Shows a site permission prompt in this window; set by `OraRoot`, which owns the
+    /// window's `DialogManager`. When `nil`, permission requests are denied.
+    var sitePermissionPrompter: SitePermissionPrompter?
+
     @Query(sort: \TabContainer.lastAccessedAt, order: .reverse) var containers: [TabContainer]
 
     private var cleanupTimer: Timer?
@@ -100,7 +107,10 @@ class TabManager: ObservableObject {
         self.mediaController = mediaController
         self.tabSearchingService = tabSearchingService
 
-        self.modelContext.undoManager = UndoManager()
+        // No SwiftData undo: undoing a tab's changes could clear its required
+        // `container` and crash (the-ora/browser#161). Closed tabs come back
+        // from `recentlyClosedTabs` instead.
+        self.modelContext.undoManager = nil
         initializeActiveContainerAndTab()
 
         // Start automatic cleanup timer (every minute)
@@ -142,6 +152,7 @@ class TabManager: ObservableObject {
         if tab.type == .pinned {
             tab.type = .normal
             tab.savedURL = nil
+            tab.folder = nil
         } else {
             tab.type = .pinned
             tab.savedURL = tab.url
@@ -151,6 +162,8 @@ class TabManager: ObservableObject {
     }
 
     func toggleFavTab(_ tab: Tab) {
+        // Folders only hold pinned tabs.
+        tab.folder = nil
         if tab.type == .fav {
             tab.type = .normal
             tab.savedURL = nil
@@ -166,6 +179,8 @@ class TabManager: ObservableObject {
 
     func moveTabToContainer(_ tab: Tab, toContainer: TabContainer) {
         updateSplit(split?.removingTab(tab.id))
+        // Its folder belongs to the space it leaves.
+        tab.folder = nil
         tab.container = toContainer
         try? modelContext.save()
     }
@@ -614,9 +629,8 @@ class TabManager: ObservableObject {
             .filter { $0.type == .fav }
             .sorted(by: { $0.order > $1.order })
 
-        let pinnedTabs = container.tabs
-            .filter { $0.type == .pinned }
-            .sorted(by: { $0.order > $1.order })
+        // Tabs in collapsed folders are hidden, so they are skipped.
+        let pinnedTabs = container.visiblePinnedTabs
 
         let normalTabs = container.tabs
             .filter { $0.type == .normal }

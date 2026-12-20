@@ -5,7 +5,7 @@ struct BrowserWebContentView: View {
     @EnvironmentObject var tabManager: TabManager
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var toolbarManager: ToolbarManager
-    let tab: Tab
+    @ObservedObject var tab: Tab
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -74,7 +74,7 @@ struct BrowserWebContentView: View {
 struct BrowserTabLayer: View {
     @Environment(\.theme) var theme
     @EnvironmentObject private var appState: AppState
-    let tab: Tab
+    @ObservedObject var tab: Tab
     let isActive: Bool
     var isFocused: Bool = true
     var onMouseDown: (() -> Void)?

@@ -20,6 +20,11 @@ struct OraCommands: Commands {
                 NotificationCenter.default.post(name: .showLauncher, object: NSApp.keyWindow)
             }.keyboardShortcut(KeyboardShortcuts.Tabs.new.keyboardShortcut)
 
+            Button("Focus Address Bar") {
+                NotificationCenter.default.post(name: .focusAddressBar, object: NSApp.keyWindow)
+            }
+            .keyboardShortcut(KeyboardShortcuts.Address.focus.keyboardShortcut)
+
             Divider()
 
             ImportDataButton()
@@ -170,6 +175,13 @@ struct OraCommands: Commands {
                 }
                 .keyboardShortcut(KeyboardShortcuts.Tabs.keyboardShortcut(for: index))
             }
+        }
+
+        CommandMenu("History") {
+            Button("Show History") {
+                NotificationCenter.default.post(name: .showHistory, object: NSApp.keyWindow)
+            }
+            .keyboardShortcut(KeyboardShortcuts.History.show.keyboardShortcut)
         }
 
         CommandMenu("Passwords") {

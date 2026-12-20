@@ -51,6 +51,16 @@ struct FingerprintingProtectionProfile: Equatable {
         mediaDeviceKinds: ["audioinput", "audiooutput", "videoinput"]
     )
 
+    /// Sign-in pages where the protection stays off. Their bot checks treat the altered browser
+    /// values as a tampered or embedded browser and block the sign-in.
+    static let signInHosts = [
+        "accounts.google.com",
+        "appleid.apple.com",
+        "idmsa.apple.com",
+        "login.live.com",
+        "login.microsoftonline.com"
+    ]
+
     func scriptSource() -> String {
         let profileObject: [String: Any] = [
             "audioBucketSize": audioBucketSize,
@@ -79,7 +89,9 @@ struct FingerprintingProtectionProfile: Equatable {
 
         guard JSONSerialization.isValidJSONObject(profileObject),
               let data = try? JSONSerialization.data(withJSONObject: profileObject, options: [.sortedKeys]),
-              let profileJSON = String(data: data, encoding: .utf8)
+              let profileJSON = String(data: data, encoding: .utf8),
+              let hostsData = try? JSONSerialization.data(withJSONObject: Self.signInHosts),
+              let signInHostsJSON = String(data: hostsData, encoding: .utf8)
         else {
             return ""
         }
@@ -87,6 +99,14 @@ struct FingerprintingProtectionProfile: Equatable {
         return """
         (function () {
             if (window.__oraFingerprintingProtectionInstalled) {
+                return;
+            }
+            // Sign-in pages check that the browser is not altered, and refuse to sign in when it is.
+            const signInHosts = \(signInHostsJSON);
+            const host = location.hostname;
+            if (signInHosts.some(function (signInHost) {
+                return host === signInHost || host.endsWith('.' + signInHost);
+            })) {
                 return;
             }
             window.__oraFingerprintingProtectionInstalled = true;

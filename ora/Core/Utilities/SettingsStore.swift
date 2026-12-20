@@ -2,16 +2,41 @@ import AppKit
 import Foundation
 import SwiftUI
 
+/// Remembered permission decisions for one origin (see `SitePermissionPolicy`).
+/// A `nil` decision means "ask".
 struct SitePermissionSettings: Codable, Hashable, Identifiable {
     var id: String {
-        host
+        origin
     }
 
-    let host: String
-    var camera: Bool
-    var microphone: Bool
-    var location: Bool
-    var notifications: Bool
+    /// Serialized origin, e.g. "https://meet.example.com".
+    let origin: String
+    var camera: SitePermissionDecision?
+    var microphone: SitePermissionDecision?
+
+    init(
+        origin: String,
+        camera: SitePermissionDecision? = nil,
+        microphone: SitePermissionDecision? = nil
+    ) {
+        self.origin = origin
+        self.camera = camera
+        self.microphone = microphone
+    }
+
+    func decision(for kind: SitePermissionKind) -> SitePermissionDecision? {
+        switch kind {
+        case .camera: return camera
+        case .microphone: return microphone
+        }
+    }
+
+    mutating func setDecision(_ decision: SitePermissionDecision?, for kind: SitePermissionKind) {
+        switch kind {
+        case .camera: camera = decision
+        case .microphone: microphone = decision
+        }
+    }
 }
 
 enum AutoClearTabsAfter: String, CaseIterable, Identifiable, Codable {
@@ -156,6 +181,7 @@ class SettingsStore: ObservableObject {
     private let tabRemovalTimeoutKey = "settings.tabRemovalTimeout"
     private let maxRecentTabsKey = "settings.maxRecentTabs"
     private let autoPiPEnabledKey = "settings.autoPiPEnabled"
+    private let showEmptySidebarSectionsKey = "settings.sidebar.showEmptySections"
     private let passwordsEnabledKey = "settings.passwords.enabled"
     private let passwordManagerProviderKey = "settings.passwords.provider"
     private let passwordAutofillEnabledKey = "settings.passwords.autofillEnabled"
@@ -235,6 +261,12 @@ class SettingsStore: ObservableObject {
 
     @Published var autoPiPEnabled: Bool {
         didSet { defaults.set(autoPiPEnabled, forKey: autoPiPEnabledKey) }
+    }
+
+    /// Whether the sidebar shows the Favorites and Pinned placeholders when
+    /// those sections have no tabs (the-ora/browser#158).
+    @Published var showEmptySidebarSections: Bool {
+        didSet { defaults.set(showEmptySidebarSections, forKey: showEmptySidebarSectionsKey) }
     }
 
     @Published var passwordsEnabled: Bool {
@@ -322,6 +354,7 @@ class SettingsStore: ObservableObject {
         maxRecentTabs = maxRecentTabsValue == 0 ? 5 : maxRecentTabsValue
 
         autoPiPEnabled = defaults.object(forKey: autoPiPEnabledKey) as? Bool ?? true
+        showEmptySidebarSections = defaults.object(forKey: showEmptySidebarSectionsKey) as? Bool ?? true
         passwordsEnabled = defaults.object(forKey: passwordsEnabledKey) as? Bool ?? true
         if let raw = defaults.string(forKey: passwordManagerProviderKey),
            let provider = PasswordManagerProviderKind(rawValue: raw)
@@ -403,13 +436,13 @@ class SettingsStore: ObservableObject {
 
     func upsertSitePermission(_ permission: SitePermissionSettings) {
         var copy = sitePermissions
-        copy[permission.host] = permission
+        copy[permission.origin] = permission
         sitePermissions = copy
     }
 
-    func removeSitePermission(host: String) {
+    func removeSitePermission(origin: String) {
         var copy = sitePermissions
-        copy.removeValue(forKey: host)
+        copy.removeValue(forKey: origin)
         sitePermissions = copy
     }
 
