@@ -173,6 +173,13 @@ struct OraCommands: Commands {
             }
         }
 
+        CommandMenu("History") {
+            Button("Show History") {
+                NotificationCenter.default.post(name: .showHistory, object: NSApp.keyWindow)
+            }
+            .keyboardShortcut(KeyboardShortcuts.History.show.keyboardShortcut)
+        }
+
         CommandMenu("Passwords") {
             Button("Manage Passwords") {
                 openPasswordsWindow()
