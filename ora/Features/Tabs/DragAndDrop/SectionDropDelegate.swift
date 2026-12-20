@@ -20,6 +20,8 @@ struct SectionDropDelegate: DropDelegate {
         moved.type = newType
         // Pinned and favorite tabs come back to their saved URL.
         moved.savedURL = newType == .normal ? nil : moved.url
+        // Dropped outside the folders, so out of its folder.
+        moved.folder = nil
         moved.order = 1
     }
 

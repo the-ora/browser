@@ -231,6 +231,11 @@ struct TabItem: View {
 
         Divider()
 
+        // Folders live in the Pinned section, which private windows don't show.
+        if !privacyMode.isPrivate {
+            folderMenu
+        }
+
         if availableContainers.count > 1 {
             Divider()
 
@@ -249,6 +254,35 @@ struct TabItem: View {
 
         Button(role: .destructive, action: onClose) {
             Label("Close Tab", systemImage: "xmark")
+        }
+    }
+}
+
+private extension TabItem {
+    @ViewBuilder
+    var folderMenu: some View {
+        let otherFolders = tab.container.sortedFolders.filter { $0.id != tab.folder?.id }
+        Menu("Move to Folder") {
+            Button {
+                tabManager.createFolder(in: tab.container, with: tab)
+            } label: {
+                Label("New Folder", systemImage: "folder.badge.plus")
+            }
+            if !otherFolders.isEmpty {
+                Divider()
+                ForEach(otherFolders) { folder in
+                    Button(folder.name) {
+                        tabManager.moveTab(tab, to: folder)
+                    }
+                }
+            }
+        }
+        if tab.folder != nil {
+            Button {
+                tabManager.removeTabFromFolder(tab)
+            } label: {
+                Label("Remove from Folder", systemImage: "folder.badge.minus")
+            }
         }
     }
 }
