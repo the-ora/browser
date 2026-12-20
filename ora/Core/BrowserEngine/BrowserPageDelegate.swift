@@ -13,7 +13,8 @@ protocol BrowserPageDelegate: AnyObject {
     func browserPage(
         _ page: BrowserPage,
         requestPermission permission: BrowserPermissionKind,
-        origin: URL?,
+        origin: BrowserSecurityOrigin,
+        isMainFrame: Bool,
         decisionHandler: @escaping (BrowserPermissionDecision) -> Void
     )
     func browserPage(
@@ -51,7 +52,8 @@ extension BrowserPageDelegate {
     func browserPage(
         _ page: BrowserPage,
         requestPermission permission: BrowserPermissionKind,
-        origin: URL?,
+        origin: BrowserSecurityOrigin,
+        isMainFrame: Bool,
         decisionHandler: @escaping (BrowserPermissionDecision) -> Void
     ) {
         decisionHandler(.deny)

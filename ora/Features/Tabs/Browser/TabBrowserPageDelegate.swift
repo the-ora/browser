@@ -129,10 +129,41 @@ final class TabBrowserPageDelegate: BrowserPageDelegate {
     func browserPage(
         _ page: BrowserPage,
         requestPermission permission: BrowserPermissionKind,
-        origin: URL?,
+        origin: BrowserSecurityOrigin,
+        isMainFrame: Bool,
         decisionHandler: @escaping (BrowserPermissionDecision) -> Void
     ) {
-        decisionHandler(.grant)
+        guard let tab else {
+            decisionHandler(.deny)
+            return
+        }
+
+        let kinds: Set<SitePermissionKind> = switch permission {
+        case .camera:
+            [.camera]
+        case .microphone:
+            [.microphone]
+        case .cameraAndMicrophone:
+            [.camera, .microphone]
+        }
+
+        let topHost = page.currentURL?.host
+        let request = SitePermissionRequest(
+            kinds: kinds,
+            origin: SitePermissionPolicy.originKey(scheme: origin.scheme, host: origin.host, port: origin.port),
+            displayHost: origin.host.isEmpty ? "This page" : origin.host,
+            embeddingHost: !isMainFrame && topHost != origin.host ? topHost : nil
+        )
+
+        MainActor.assumeIsolated {
+            SitePermissionPolicy(storage: SettingsStore.shared).resolve(
+                request,
+                isPrivate: tab.isPrivate,
+                prompt: tab.tabManager?.sitePermissionPrompter
+            ) { decision in
+                decisionHandler(decision == .allow ? .grant : .deny)
+            }
+        }
     }
 
     func browserPage(
