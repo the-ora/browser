@@ -19,6 +19,7 @@ extension Notification.Name {
     static let previousTab = Notification.Name("PreviousTab")
     static let toggleToolbar = Notification.Name("ToggleToolbar")
     static let selectTabAtIndex = Notification.Name("SelectTabAtIndex") // userInfo: ["index": Int]
+    static let closeSplitView = Notification.Name("CloseSplitView")
     static let showHistory = Notification.Name("ShowHistory")
 
     // Per-window settings/events

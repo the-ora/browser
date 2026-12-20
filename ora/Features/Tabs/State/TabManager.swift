@@ -39,7 +39,16 @@ private struct ClosedTabSnapshot {
 // swiftlint:disable:next type_body_length
 class TabManager: ObservableObject {
     @Published var activeContainer: TabContainer?
-    @Published var activeTab: Tab?
+    @Published var activeTab: Tab? {
+        didSet {
+            // Any way of switching to a tab outside the split (sidebar,
+            // Cmd+1...9, tab switcher, another container) ends it.
+            updateSplit(split?.activeTabChanged(to: activeTab?.id))
+        }
+    }
+
+    /// Two tabs shown side by side in this window, if any (the-ora/browser#167).
+    @Published private(set) var split: TabSplit?
     /// Folder whose name the sidebar edits right away (a new folder), so a
     /// folder made from a tab's context menu can be named in place.
     @Published var folderBeingRenamed: UUID?
@@ -169,6 +178,7 @@ class TabManager: ObservableObject {
     // MARK: - Container Public API's
 
     func moveTabToContainer(_ tab: Tab, toContainer: TabContainer) {
+        updateSplit(split?.removingTab(tab.id))
         // Its folder belongs to the space it leaves.
         tab.folder = nil
         tab.container = toContainer
@@ -383,6 +393,9 @@ class TabManager: ObservableObject {
     }
 
     func closeTab(tab: Tab, shouldTrackForRestore: Bool = true) {
+        // Before picking the next tab: it may be the other half of the split,
+        // which must not keep the split alive.
+        updateSplit(split?.removingTab(tab.id))
         // If the closed tab was active, select another tab
         if self.activeTab?.id == tab.id {
             if let nextTab = tab.container.tabs
@@ -488,8 +501,11 @@ class TabManager: ObservableObject {
     }
 
     func activateTab(_ tab: Tab, previousTabIsClosing: Bool = false) {
-        // Toggle Picture-in-Picture on tab switch
-        togglePiP(tab, activeTab, oldTabIsClosing: previousTabIsClosing)
+        // Toggle Picture-in-Picture on tab switch, unless focus only moves
+        // between split panes: both pages stay on screen.
+        if split?.isFocusChange(from: activeTab?.id, to: tab.id) != true {
+            togglePiP(tab, activeTab, oldTabIsClosing: previousTabIsClosing)
+        }
 
         // Activate the tab
         activeTab?.maybeIsActive = false
@@ -527,7 +543,7 @@ class TabManager: ObservableObject {
         let allContainers = fetchContainers()
         for container in allContainers {
             for tab in container.tabs {
-                if !tab.isAlive, tab.isWebViewReady, tab.id != activeTab?.id, !tab.isPlayingMedia, tab.type == .normal {
+                if !tab.isAlive, tab.isWebViewReady, !isOnScreen(tab), !tab.isPlayingMedia, tab.type == .normal {
                     tab.destroyWebView()
                 }
             }
@@ -543,7 +559,7 @@ class TabManager: ObservableObject {
             for tab in container.tabs {
                 if let lastAccessed = tab.lastAccessedAt,
                    lastAccessed < cutoffDate,
-                   tab.id != activeTab?.id,
+                   !isOnScreen(tab),
                    !tab.isPlayingMedia,
                    tab.type == .normal
                 {
@@ -566,7 +582,7 @@ class TabManager: ObservableObject {
             for tab in container.tabs {
                 if let lastAccessed = tab.lastAccessedAt,
                    lastAccessed < cutoffDate,
-                   tab.id != activeTab?.id,
+                   !isOnScreen(tab),
                    !tab.isPlayingMedia,
                    tab.type == .normal
                 {
@@ -667,6 +683,13 @@ class TabManager: ObservableObject {
 
         for tab in loadedTabs {
             tab.refreshBrowserPageForPrivacySettings()
+        }
+    }
+
+    /// Avoids publishing (and redrawing every observer) when nothing changed.
+    func updateSplit(_ newSplit: TabSplit?) {
+        if newSplit != split {
+            split = newSplit
         }
     }
 
