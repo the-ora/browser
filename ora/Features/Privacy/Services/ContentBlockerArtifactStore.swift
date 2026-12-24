@@ -12,6 +12,10 @@ final class ContentBlockerArtifactStore {
     private let baseURL: URL
     private let identifierPrefix = "com.orabrowser.adblock"
 
+    /// Starts every revision. Change it when the same filter list compiles to different rules, so that lists
+    /// compiled by an older Ora are compiled again.
+    private static let formatPrefix = "v2-"
+
     init(fileManager: FileManager = .default, baseURL: URL? = nil) {
         self.fileManager = fileManager
         self.baseURL = baseURL ?? fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)
@@ -24,7 +28,12 @@ final class ContentBlockerArtifactStore {
 
     func revisionHash(for rawText: String) -> String {
         let digest = SHA256.hash(data: Data(rawText.utf8))
-        return digest.compactMap { String(format: "%02x", $0) }.joined().prefix(16).description
+        return Self.formatPrefix + digest.compactMap { String(format: "%02x", $0) }.joined().prefix(16)
+    }
+
+    /// Tells whether an older Ora compiled the revision.
+    static func isOutdated(revision: String) -> Bool {
+        !revision.hasPrefix(formatPrefix)
     }
 
     func rawListText(for listID: String) -> String? {
