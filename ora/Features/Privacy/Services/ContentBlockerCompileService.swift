@@ -25,9 +25,10 @@ final class ContentBlockerCompileService {
 
         let revision = artifactStore.revisionHash(for: contiguousRawText)
         let shardResults = compileShards(from: rules)
-        let jsonShards = shardResults
+        let jsonShards = try shardResults
             .map(\.safariRulesJSON)
             .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .flatMap(OpenedPageExemption.apply(to:))
 
         let totalRuleCount = shardResults.reduce(0) { $0 + $1.sourceRulesCount }
         let convertedRuleCount = max(

@@ -35,6 +35,11 @@ actor AdBlockService {
             SettingsStore.shared.setAdBlockFilterLists(SettingsStore.shared.adBlockFilterLists)
         }
 
+        // Compiles the saved copy again, without downloading it.
+        for containerID in knownContainerIDs where await hasOutdatedLists(containerId: containerID) {
+            _ = await refreshSpace(containerId: containerID, reason: .settingsChanged)
+        }
+
         for containerID in knownContainerIDs where await shouldRefreshOnLaunch(containerId: containerID) {
             _ = await refreshSpace(containerId: containerID, reason: .startup)
         }
@@ -295,6 +300,20 @@ actor AdBlockService {
                 guard settings.adBlock.enabled else { return false }
                 return !changedListIDs.isDisjoint(with: settings.adBlock.enabledListIDs)
             })
+        }
+    }
+
+    /// Tells whether an older Ora compiled any of the lists the space uses.
+    private func hasOutdatedLists(containerId: UUID) async -> Bool {
+        await MainActor.run {
+            let store = SettingsStore.shared
+            let settings = store.privacySettings(for: containerId)
+            guard settings.adBlock.enabled else { return false }
+
+            return store.adBlockFilterLists.contains { record in
+                settings.adBlock.enabledListIDs.contains(record.id)
+                    && record.activeRevision.map(ContentBlockerArtifactStore.isOutdated(revision:)) == true
+            }
         }
     }
 
