@@ -72,11 +72,13 @@ struct AppLinkTests {
     }
 
     @Test func embeddedFrameIsNamedInsteadOfThePageAroundIt() async throws {
+        let frame = "<a href='mailto:a@example.com'>mail</a><script>document.links[0].click()</script>"
+        let outer = """
+        <iframe></iframe>
+        <script>document.querySelector('iframe').src = 'http://localhost:' + location.port + '/frame'</script>
+        """
         let server = try await LocalPageServer { path in
-            path == "/frame"
-                ? .init(body: "<a href='mailto:a@example.com'>mail</a><script>document.links[0].click()</script>")
-                : .init(body: "<iframe></iframe><script>document.querySelector('iframe').src = "
-                    + "'http://localhost:' + location.port + '/frame'</script>")
+            .init(body: path == "/frame" ? frame : outer)
         }
         defer { server.stop() }
         let recorder = PageRecorder()
