@@ -8,7 +8,7 @@ import WebKit
 @MainActor
 struct AdBlockOpenedPageTests {
     @Test func openedPageLoadsWhileItsAdsStayBlockedAndHidden() async throws {
-        let server = try await LocalPageServer(respond: Self.respond)
+        let server = try await LocalPageServer { Self.respond(to: $0) }
         defer { server.stop() }
         let webView = try await makeWebView(filters: ["/ads/", "##.banner"])
 
@@ -26,7 +26,7 @@ struct AdBlockOpenedPageTests {
     }
 
     @Test func framesInsideAPageAreStillBlocked() async throws {
-        let server = try await LocalPageServer(respond: Self.respond)
+        let server = try await LocalPageServer { Self.respond(to: $0) }
         defer { server.stop() }
         let webView = try await makeWebView(filters: ["/ads/"])
 
@@ -40,7 +40,7 @@ struct AdBlockOpenedPageTests {
     }
 
     @Test func exceptionsStillAllowRequests() async throws {
-        let server = try await LocalPageServer(respond: Self.respond)
+        let server = try await LocalPageServer { Self.respond(to: $0) }
         defer { server.stop() }
         let webView = try await makeWebView(filters: ["/ads/", "@@/ads/script.js"])
 

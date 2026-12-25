@@ -97,7 +97,11 @@ struct AppLinkTests {
         #expect(recorder.alerts.count == 1)
     }
 
-    private func makeLink(_ link: String, isLinkClick: Bool = false, isMainFrame: Bool = true) throws -> BrowserAppLink {
+    private func makeLink(
+        _ link: String,
+        isLinkClick: Bool = false,
+        isMainFrame: Bool = true
+    ) throws -> BrowserAppLink {
         try BrowserAppLink(
             url: #require(URL(string: link)),
             sourceHost: "example.com",

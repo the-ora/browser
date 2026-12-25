@@ -6,17 +6,19 @@ import WebKit
 /// Any page can send the browser to such a link without a click, so the user is asked first.
 @MainActor
 final class AppLinkOpener {
+    typealias Presenter = @MainActor (NSAlert, NSWindow?, @escaping (Bool) -> Void) -> Void
+
     static let shared = AppLinkOpener()
 
     private let applicationURL: (URL) -> URL?
     private let openURL: (URL) -> Void
-    private let present: @MainActor (NSAlert, NSWindow?, @escaping (Bool) -> Void) -> Void
+    private let present: Presenter
     private var isAsking = false
 
     init(
         applicationURL: @escaping (URL) -> URL? = { NSWorkspace.shared.urlForApplication(toOpen: $0) },
         openURL: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) },
-        present: @escaping @MainActor (NSAlert, NSWindow?, @escaping (Bool) -> Void) -> Void = AppLinkOpener.presentAlert
+        present: @escaping Presenter = AppLinkOpener.presentAlert
     ) {
         self.applicationURL = applicationURL
         self.openURL = openURL
