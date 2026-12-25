@@ -3,7 +3,8 @@ import WebKit
 
 /// Hands links that belong to other apps (`tg://`, `mailto:`, `zoommtg://`) to macOS.
 ///
-/// Any page can send the browser to such a link without a click, so the user is asked first.
+/// Any page can send the browser to such a link without a click, so the user is always asked first. WebKit
+/// reports a click made by a script like a real one, so clicks are no exception.
 @MainActor
 final class AppLinkOpener {
     typealias Presenter = @MainActor (NSAlert, NSWindow?, @escaping (Bool) -> Void) -> Void
@@ -47,11 +48,6 @@ final class AppLinkOpener {
         }
         // Sending the link back to Ora would only bring it here again.
         guard Bundle(url: appURL)?.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
-
-        if link.isLinkClick, link.url.scheme?.lowercased() == "mailto" {
-            openURL(link.url)
-            return
-        }
 
         let appName = FileManager.default.displayName(atPath: appURL.path).replacingOccurrences(of: ".app", with: "")
         alert.messageText = "Open this link in \(appName)?"

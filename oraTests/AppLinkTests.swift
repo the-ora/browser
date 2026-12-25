@@ -71,13 +71,30 @@ struct AppLinkTests {
         }
     }
 
-    @Test func clickedMailLinkOpensWithoutAsking() throws {
+    @Test func embeddedFrameIsNamedInsteadOfThePageAroundIt() async throws {
+        let server = try await LocalPageServer { path in
+            path == "/frame"
+                ? .init(body: "<a href='mailto:a@example.com'>mail</a><script>document.links[0].click()</script>")
+                : .init(body: "<iframe></iframe><script>document.querySelector('iframe').src = "
+                    + "'http://localhost:' + location.port + '/frame'</script>")
+        }
+        defer { server.stop() }
+        let recorder = PageRecorder()
+        let page = makePage(delegate: recorder)
+        defer { page.teardown() }
+
+        page.load(URLRequest(url: server.url(path: "/")))
+        try await waitUntil { !recorder.links.isEmpty }
+
+        #expect(recorder.links.first?.sourceHost == "localhost")
+        #expect(recorder.links.first?.isMainFrame == false)
+    }
+
+    @Test func mailLinksAlsoAskFirst() throws {
         let recorder = OpenerRecorder(accepts: false)
-        try recorder.opener.open(makeLink("mailto:a@example.com", isLinkClick: true), from: nil)
-        #expect(recorder.opened.count == 1)
         try recorder.opener.open(makeLink("mailto:a@example.com"), from: nil)
-        #expect(recorder.opened.count == 1)
         #expect(recorder.alerts.count == 1)
+        #expect(recorder.opened.isEmpty)
     }
 
     @Test func linkWithoutAnAppIsExplainedUnlessAFrameTriedIt() throws {
@@ -97,15 +114,10 @@ struct AppLinkTests {
         #expect(recorder.alerts.count == 1)
     }
 
-    private func makeLink(
-        _ link: String,
-        isLinkClick: Bool = false,
-        isMainFrame: Bool = true
-    ) throws -> BrowserAppLink {
+    private func makeLink(_ link: String, isMainFrame: Bool = true) throws -> BrowserAppLink {
         try BrowserAppLink(
             url: #require(URL(string: link)),
             sourceHost: "example.com",
-            isLinkClick: isLinkClick,
             isMainFrame: isMainFrame
         )
     }
