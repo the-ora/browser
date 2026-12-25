@@ -1,5 +1,4 @@
 import Foundation
-import Network
 @testable import Ora
 import Testing
 import WebKit
@@ -9,7 +8,7 @@ import WebKit
 @MainActor
 struct AdBlockOpenedPageTests {
     @Test func openedPageLoadsWhileItsAdsStayBlockedAndHidden() async throws {
-        let server = try await LocalPageServer()
+        let server = try await LocalPageServer { Self.respond(to: $0) }
         defer { server.stop() }
         let webView = try await makeWebView(filters: ["/ads/", "##.banner"])
 
@@ -27,7 +26,7 @@ struct AdBlockOpenedPageTests {
     }
 
     @Test func framesInsideAPageAreStillBlocked() async throws {
-        let server = try await LocalPageServer()
+        let server = try await LocalPageServer { Self.respond(to: $0) }
         defer { server.stop() }
         let webView = try await makeWebView(filters: ["/ads/"])
 
@@ -41,7 +40,7 @@ struct AdBlockOpenedPageTests {
     }
 
     @Test func exceptionsStillAllowRequests() async throws {
-        let server = try await LocalPageServer()
+        let server = try await LocalPageServer { Self.respond(to: $0) }
         defer { server.stop() }
         let webView = try await makeWebView(filters: ["/ads/", "@@/ads/script.js"])
 
@@ -88,56 +87,16 @@ struct AdBlockOpenedPageTests {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
     }
-}
 
-/// Serves the test pages on 127.0.0.1 and records the requested paths.
-private final class LocalPageServer: @unchecked Sendable {
-    private let listener: NWListener
-    private let queue = DispatchQueue(label: "LocalPageServer")
-    private var paths: [String] = []
-
-    var requestedPaths: [String] {
-        queue.sync { paths }
-    }
-
-    init() async throws {
-        let parameters = NWParameters.tcp
-        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
-        listener = try NWListener(using: parameters)
-        listener.newConnectionHandler = { [weak self] connection in self?.serve(connection) }
-        listener.start(queue: queue)
-        for _ in 0 ..< 250 where (listener.port?.rawValue ?? 0) == 0 {
-            try await Task.sleep(nanoseconds: 20_000_000)
+    private nonisolated static func respond(to path: String) -> LocalPageServer.Response {
+        switch path {
+        case "/ads/script.js": .init(body: "window.adLoaded = true", contentType: "text/javascript")
+        case "/content.js": .init(body: "window.contentLoaded = true", contentType: "text/javascript")
+        default: .init(body: page)
         }
     }
 
-    func url(path: String) -> URL {
-        URL(string: "http://127.0.0.1:\(listener.port?.rawValue ?? 0)\(path)")!
-    }
-
-    func stop() {
-        listener.cancel()
-    }
-
-    private func serve(_ connection: NWConnection) {
-        connection.start(queue: queue)
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, _, _ in
-            let request = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-            let path = request.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
-            self?.paths.append(path)
-            let isScript = path.hasSuffix(".js")
-            let body = switch path {
-            case "/ads/script.js": "window.adLoaded = true"
-            case "/content.js": "window.contentLoaded = true"
-            default: Self.page
-            }
-            let response = "HTTP/1.1 200 OK\r\nContent-Type: \(isScript ? "text/javascript" : "text/html")\r\n"
-                + "Content-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
-            connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() })
-        }
-    }
-
-    private static let page = """
+    private nonisolated static let page = """
     <script>window.adLoaded = false; window.contentLoaded = false;</script>
     <script src="/ads/script.js"></script><script src="/content.js"></script>
     <div class="banner">ad</div>
