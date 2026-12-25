@@ -9,6 +9,7 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     private let messageNames: [String]
     private var originalURL: URL?
     private(set) var lastCommittedURL: URL?
+    private var lastStartedURL: URL?
     private(set) var isDownloadNavigation = false
     private(set) var sslBypassedHosts: Set<String> = []
     private var isReadyForNavigation = false
@@ -228,7 +229,30 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
 
     private func handleCancelledNavigationError(_ error: Error) -> Bool {
         let nsError = error as NSError
-        return nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
+        if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled {
+            return true
+        }
+        // WebKitErrorFrameLoadInterruptedByPolicyChange: Ora itself stopped the load, for
+        // example because a redirect led to another app. The current page stays as it is.
+        return nsError.domain == "WebKitErrorDomain" && nsError.code == 102
+    }
+
+    /// Reports a link that belongs to another app. Returns false for links WebKit can load.
+    private func handleAppLink(_ navigationAction: WKNavigationAction) -> Bool {
+        guard let url = navigationAction.request.url, AppLinkOpener.isAppLink(url) else { return false }
+        let source = [webView.url, lastCommittedURL, lastStartedURL].compactMap { $0 }.first {
+            ["http", "https"].contains($0.scheme?.lowercased())
+        }
+        delegate?.browserPage(
+            self,
+            didRequestOpenAppLink: BrowserAppLink(
+                url: url,
+                sourceHost: source?.host,
+                isLinkClick: navigationAction.navigationType == .linkActivated,
+                isMainFrame: navigationAction.targetFrame?.isMainFrame ?? true
+            )
+        )
+        return true
     }
 
     private func mapInjectionTime(_ injectionTime: BrowserUserScriptInjectionTime) -> WKUserScriptInjectionTime {
@@ -252,6 +276,11 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
     ) {
+        if handleAppLink(navigationAction) {
+            decisionHandler(.cancel)
+            return
+        }
+
         let action = BrowserNavigationAction(
             request: navigationAction.request,
             modifierFlags: navigationAction.modifierFlags
@@ -271,6 +300,7 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        lastStartedURL = webView.url
         if !isDownloadNavigation {
             originalURL = lastCommittedURL
             emitNavigationEvent(
@@ -460,7 +490,7 @@ final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptM
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        if let url = navigationAction.request.url {
+        if !handleAppLink(navigationAction), let url = navigationAction.request.url {
             delegate?.browserPage(self, didRequestOpenInNewTab: url)
         }
         return nil

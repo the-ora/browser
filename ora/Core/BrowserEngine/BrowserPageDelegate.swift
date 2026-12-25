@@ -7,6 +7,7 @@ protocol BrowserPageDelegate: AnyObject {
         decidePolicyFor navigationAction: BrowserNavigationAction
     ) -> BrowserNavigationActionDisposition
     func browserPage(_ page: BrowserPage, didRequestOpenInNewTab url: URL)
+    func browserPage(_ page: BrowserPage, didRequestOpenAppLink link: BrowserAppLink)
     func browserPage(_ page: BrowserPage, didUpdateNavigation event: BrowserNavigationEvent)
     func browserPage(_ page: BrowserPage, didFailNavigationWith error: Error, failingURL: URL?)
     func browserPage(_ page: BrowserPage, didReceiveScriptMessage message: BrowserScriptMessage)
@@ -42,6 +43,8 @@ extension BrowserPageDelegate {
     }
 
     func browserPage(_ page: BrowserPage, didRequestOpenInNewTab url: URL) {}
+
+    func browserPage(_ page: BrowserPage, didRequestOpenAppLink link: BrowserAppLink) {}
 
     func browserPage(_ page: BrowserPage, didUpdateNavigation event: BrowserNavigationEvent) {}
 

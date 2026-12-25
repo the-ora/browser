@@ -53,6 +53,15 @@ struct BrowserNavigationAction {
     let modifierFlags: NSEvent.ModifierFlags
 }
 
+/// A link a page tried to open that belongs to another app, such as `tg://`.
+struct BrowserAppLink {
+    let url: URL
+    /// Host of the page the link comes from, if it is a website.
+    let sourceHost: String?
+    let isLinkClick: Bool
+    let isMainFrame: Bool
+}
+
 enum BrowserNavigationActionDisposition {
     case allow
     case cancel
