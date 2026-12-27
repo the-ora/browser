@@ -10,6 +10,12 @@ enum OraBrowserScripts {
                 forMainFrameOnly: true
             ),
             BrowserUserScript(
+                name: "ora-picture-in-picture",
+                source: pictureInPictureScript,
+                injectionTime: .atDocumentStart,
+                forMainFrameOnly: false
+            ),
+            BrowserUserScript(
                 name: "ora-navigation",
                 source: navigationAndMediaScript,
                 injectionTime: .atDocumentEnd,
@@ -57,6 +63,27 @@ enum OraBrowserScripts {
                 return false;
             }
         };
+    })();
+    """
+
+    /// When a page empties the video that is in Picture in Picture, WebKit closes
+    /// the floating window but keeps `document.pictureInPictureElement` set, and
+    /// from then on refuses to leave or reopen it: the player stays black, saying
+    /// it is in Picture in Picture. Leaving it as the video is emptied avoids
+    /// that. A page that goes straight to its next video keeps floating.
+    private static let pictureInPictureScript = """
+    (function () {
+        document.addEventListener('emptied', (event) => {
+            const video = event.target;
+            if (
+                video === document.pictureInPictureElement &&
+                !video.hasAttribute('src') &&
+                !video.srcObject &&
+                !video.querySelector('source')
+            ) {
+                document.exitPictureInPicture().catch(() => {});
+            }
+        }, true);
     })();
     """
 
