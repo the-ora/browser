@@ -51,6 +51,21 @@ final class TabBrowserPageDelegate: BrowserPageDelegate {
         }
     }
 
+    func browserPage(_ page: BrowserPage, didRequestOpenAppLink link: BrowserAppLink) {
+        // Waits until WebKit has its answer: the tab may be closed here.
+        DispatchQueue.main.async { [weak self] in
+            guard let tab = self?.tab, let tabManager = tab.tabManager else { return }
+            var window = page.window
+            // A tab opened only for the link has nothing to show. It may not be in a window yet either,
+            // so the question goes to the tab the user returns to.
+            if link.isMainFrame, page.lastCommittedURL == nil, tab.type == .normal {
+                tabManager.closeTab(tab: tab, shouldTrackForRestore: false)
+                window = tabManager.activeTab?.browserPage?.window ?? window
+            }
+            AppLinkOpener.shared.open(link, from: window)
+        }
+    }
+
     func browserPage(_ page: BrowserPage, didUpdateNavigation event: BrowserNavigationEvent) {
         guard let tab else { return }
 
