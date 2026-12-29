@@ -5,6 +5,33 @@
         <description>Most recent changes with links to updates.</description>
         <language>en</language>
         <item>
+            <title>0.2.17</title>
+            <pubDate>Tue, 29 Dec 2026 21:03:18 +0300</pubDate>
+            <link>https://github.com/the-ora/browser</link>
+            <sparkle:fullReleaseNotesLink>https://github.com/the-ora/browser/releases/tag/v0.2.17</sparkle:fullReleaseNotesLink>
+            <sparkle:version>108</sparkle:version>
+            <sparkle:shortVersionString>0.2.17</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[<h2>Ora 0.2.17</h2>
+<h3>New features</h3>
+<ul>
+<li>View two tabs side by side in Split View. <a href="https://github.com/the-ora/browser/pull/273">#273</a></li>
+<li>Organize pinned tabs into folders in the sidebar. <a href="https://github.com/the-ora/browser/pull/274">#274</a></li>
+<li>Browse the history of your active space. <a href="https://github.com/the-ora/browser/pull/270">#270</a></li>
+<li>Ora now asks for permission before a site uses your camera or microphone. <a href="https://github.com/the-ora/browser/pull/272">#272</a></li>
+<li>Open links in the apps that handle them. <a href="https://github.com/the-ora/browser/pull/285">#285</a></li>
+<li>The new Afterglow installer shows where to drag Ora to install it. <a href="https://github.com/the-ora/browser/pull/282">#282</a></li>
+</ul>
+<h3>Fixes</h3>
+<ul>
+<li>Ad blocking no longer prevents the page you open from loading. <a href="https://github.com/the-ora/browser/pull/284">#284</a></li>
+<li>Picture in Picture now closes when a page clears the floating video. <a href="https://github.com/the-ora/browser/pull/286">#286</a></li>
+</ul>
+<p><a href="https://github.com/the-ora/browser/compare/v0.2.16...v0.2.17">Full changelog</a></p>
+]]></description>
+            <enclosure url="https://github.com/the-ora/browser/releases/download/v0.2.17/Ora-Browser-0.2.17.dmg" length="11342552" type="application/octet-stream" sparkle:edSignature="LxDGjnVAUsyVgQ+wElp3G8L+UcNNkJi+GKwXk7K3Je7h5IowjFQZUI/sqw0ULMYW+INTqsgttk3CcDJcsIm3Ag=="/>
+        </item>
+        <item>
             <title>0.2.16</title>
             <pubDate>Sun, 20 Dec 2026 17:03:06 +0300</pubDate>
             <link>https://github.com/the-ora/browser</link>
@@ -52,30 +79,6 @@
 </html>
 ]]></description>
             <enclosure url="https://github.com/the-ora/browser/releases/download/v0.2.15/Ora-Browser-0.2.15.dmg" length="9604839" type="application/octet-stream" sparkle:edSignature="JPfIlE7tHi/RCjDSPF82thv6dLqqWlRtJWRcYHjUdbXhjtls9Xb8OnToZc+wuek0VQyQblIa+7zfP2KdgUJ3DQ=="/>
-        </item>
-        <item>
-            <title>0.2.14</title>
-            <pubDate>Tue, 07 Apr 2026 11:35:44 +0300</pubDate>
-            <link>https://github.com/the-ora/browser</link>
-            <sparkle:fullReleaseNotesLink>https://github.com/the-ora/browser/releases/tag/v0.2.14</sparkle:fullReleaseNotesLink>
-            <sparkle:version>105</sparkle:version>
-            <sparkle:shortVersionString>0.2.14</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-            <description><![CDATA[<h2>Ora 0.2.14</h2>
-<h3>Highlights</h3>
-<ul>
-<li>Space-scoped privacy protections to keep spaces separate. <em>(by <a href="https://github.com/yonaries">@yonaries</a> in <a href="https://github.com/the-ora/browser/pull/243">#243</a>)</em></li>
-<li>New lightweight toast notifications for unobtrusive feedback. <em>(by <a href="https://github.com/yonaries">@yonaries</a> in <a href="https://github.com/the-ora/browser/pull/233">#233</a>)</em></li>
-</ul>
-<h3>Improvements</h3>
-<ul>
-<li>Downloads history in the spatial sidebar for quick review. <em>(by <a href="https://github.com/yonaries">@yonaries</a> in <a href="https://github.com/the-ora/browser/pull/239">#239</a>)</em></li>
-<li>Cleaner launcher UI and smarter AI suggestions; clearer address bar feedback. <em>(by <a href="https://github.com/yonaries">@yonaries</a> in <a href="https://github.com/the-ora/browser/pull/240">#240</a>, <a href="https://github.com/the-ora/browser/pull/242">#242</a>)</em></li>
-<li>Interaction and stability fixes: the floating sidebar no longer passes clicks through; improved stability when opening or switching pages. <em>(by <a href="https://github.com/yonaries">@yonaries</a> in <a href="https://github.com/the-ora/browser/pull/236">#236</a>, <a href="https://github.com/the-ora/browser/pull/241">#241</a>)</em></li>
-</ul>
-<p><a href="https://github.com/the-ora/browser/compare/v0.2.13...v0.2.14"><strong>Full Changelog</strong></a></p>
-]]></description>
-            <enclosure url="https://github.com/the-ora/browser/releases/download/v0.2.14/Ora-Browser-0.2.14.dmg" length="9668821" type="application/octet-stream" sparkle:edSignature="KboPe/wGhiSEq7utTskh4BO9JPH6GouDA2hsfNk0Mb6yCy7yzHeJZAi4AR68Or24bBQwwHuu61RHYhG6ZTiTBg=="/>
         </item>
         <item>
             <title>Version 0.2.12</title>

@@ -117,8 +117,8 @@ targets:
       base:
         SWIFT_VERSION: 5.9
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: 0.2.16
-        CURRENT_PROJECT_VERSION: 107
+        MARKETING_VERSION: 0.2.17
+        CURRENT_PROJECT_VERSION: 108
         PRODUCT_NAME: Ora
         PRODUCT_BUNDLE_IDENTIFIER: com.orabrowser.app
         GENERATE_INFOPLIST_FILE: YES
