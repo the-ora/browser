@@ -87,6 +87,7 @@ struct OraRoot: View {
                     )
                 )
             )
+            .receivesIncomingLinks(in: window, isEnabled: !privacyMode.isPrivate, openLink: openInNewTab)
             .environment(\.window, window)
             .environmentObject(appState)
             .environmentObject(tabManager)
@@ -296,13 +297,7 @@ struct OraRoot: View {
                             guard NSApp.keyWindow === targetWindow else { return }
                         }
                         guard let url = note.userInfo?["url"] as? URL else { return }
-                        tabManager.openTab(
-                            url: url,
-                            historyManager: historyManager,
-                            downloadManager: downloadManager,
-                            focusAfterOpening: true,
-                            isPrivate: privacyMode.isPrivate
-                        )
+                        openInNewTab(url)
                     }
                 }
 
@@ -359,6 +354,16 @@ struct OraRoot: View {
                         }
                     }
             }
+    }
+
+    private func openInNewTab(_ url: URL) {
+        tabManager.openTab(
+            url: url,
+            historyManager: historyManager,
+            downloadManager: downloadManager,
+            focusAfterOpening: true,
+            isPrivate: privacyMode.isPrivate
+        )
     }
 
     /// Shows the active space's history, or hides it when it is already open,
