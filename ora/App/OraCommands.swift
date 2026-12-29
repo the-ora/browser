@@ -9,6 +9,8 @@ struct OraCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        let _ = IncomingLinkRouter.shared.openBrowserWindow = { openWindow(id: "normal") }
+
         CommandGroup(replacing: .newItem) {
             Button("New Window") { openWindow(id: "normal") }
                 .keyboardShortcut(KeyboardShortcuts.Window.new.keyboardShortcut)
