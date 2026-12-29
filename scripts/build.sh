@@ -97,18 +97,8 @@ codesign --verify --deep --strict --verbose=4 "build/Ora.app" >/dev/null || die 
 step "Signing & packaging"
 
 echo "Creating DMG..."
-create-dmg \
-    --app-drop-link 600 185 \
-    --window-size 800 400 \
-    --volname "Ora Browser" \
-    --skip-jenkins \
-    "build/${DMG_NAME}" \
-    "build/Ora.app" 2>/dev/null || true
-
-# create-dmg sometimes uses a temp name
-TEMP_DMG=$(ls build/rw.*.dmg 2>/dev/null | head -1 || true)
-[[ -n "$TEMP_DMG" ]] && mv "$TEMP_DMG" "build/${DMG_NAME}"
-[[ -f "build/${DMG_NAME}" ]] || die "DMG creation failed."
+# Write the Finder layout directly, including the 32-point title bar.
+uvx dmgbuild==2.0.0 -s "$SCRIPT_DIR/dmg.json" "Ora Browser" "build/${DMG_NAME}"
 
 echo "Signing DMG..."
 codesign -f --timestamp -s "$SIGNING_IDENTITY" "build/${DMG_NAME}"

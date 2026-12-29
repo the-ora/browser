@@ -1,0 +1,15 @@
+{
+    "title": "Ora Browser",
+    "background": "assets/afterglow.tiff",
+    "window": {
+        "position": { "x": 240, "y": 160 },
+        "size": { "width": 800, "height": 432 }
+    },
+    "icon-size": 116,
+    "text-size": 13,
+    "contents": [
+        { "path": "build/Ora.app", "x": 222, "y": 178 },
+        { "path": "/Applications", "type": "link", "x": 578, "y": 178 },
+        { "path": ".background.tiff", "type": "position", "x": 960, "y": 570 }
+    ]
+}

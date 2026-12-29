@@ -45,7 +45,7 @@ load_env APPLE_ID TEAM_ID SIGNING_IDENTITY DEVELOPER_ID_PROFILE APP_SPECIFIC_PAS
 
 MISSING_TOOLS=()
 command -v xcodegen   >/dev/null || MISSING_TOOLS+=(xcodegen)
-command -v create-dmg >/dev/null || MISSING_TOOLS+=(create-dmg)
+command -v uvx        >/dev/null || MISSING_TOOLS+=(uv)
 command -v gh         >/dev/null || MISSING_TOOLS+=(gh)
 MISSING_CASKS=()
 
